@@ -1,6 +1,7 @@
 """Deterministic dossier fixtures for validator tests."""
 
 from pathlib import Path
+import hashlib
 import re
 
 
@@ -359,6 +360,15 @@ def render_fixture_dossier(
             "**Selected FSD:** FSD-001",
             "**Selected FSD:** Pending engineer selection",
         )
+    elif source_name == "prd-no-fsd.md":
+        manifest = manifest.replace("**FSD supplied:** Yes", "**FSD supplied:** No")
+        manifest = manifest.replace(
+            "**Selected FSD:** FSD-001",
+            "**Selected FSD:** No FSD supplied",
+        )
+
+    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    manifest = manifest.replace("| fsd-hash |", f"| {source_hash} |")
 
     evidence = [("FSD/PRD fixture", source)]
     if trd:
@@ -367,6 +377,47 @@ def render_fixture_dossier(
     for role, path in evidence:
         manifest += f"\n### {role}: {path.name}\n\n```text\n{path.read_text(encoding='utf-8')}\n```\n"
     manifest_path.write_text(manifest, encoding="utf-8")
+
+    if source_name == "changed-fsd.md":
+        summary_path = revision / "01-feature-summary.md"
+        summary = summary_path.read_text(encoding="utf-8")
+        summary += (
+            "\n## Downstream impact\n\n"
+            "Downstream invalidation: REQ-001, AC-001, TEST-001, TASK-001\n"
+        )
+        summary = summary.replace(
+            "## FSD-001: Accept applications",
+            "## FSD-001: Accept applications with retry policy",
+        )
+        summary_path.write_text(summary, encoding="utf-8")
+
+        requirements_path = revision / "03-requirements.md"
+        requirements = requirements_path.read_text(encoding="utf-8").replace(
+            "## REQ-001: Accept application",
+            "## REQ-001: Accept application with retry policy",
+        )
+        requirements_path.write_text(requirements, encoding="utf-8")
+
+        stories_path = revision / "02-user-stories.md"
+        stories = stories_path.read_text(encoding="utf-8").replace(
+            "### AC-001: Accept valid input",
+            "### AC-001: Accept valid input and retry transient publishing",
+        )
+        stories_path.write_text(stories, encoding="utf-8")
+
+        test_plan_path = revision / "06-test-plan.md"
+        test_plan = test_plan_path.read_text(encoding="utf-8").replace(
+            "**Expected result:** an accepted response",
+            "**Expected result:** an accepted response after bounded publisher retries",
+        )
+        test_plan_path.write_text(test_plan, encoding="utf-8")
+
+        task_path = revision / "tasks" / "TASK-001-accept-application.md"
+        task = task_path.read_text(encoding="utf-8").replace(
+            "**Escalate when:** requirements conflict",
+            "**Escalate when:** requirements conflict or retry policy is unclear",
+        )
+        task_path.write_text(task, encoding="utf-8")
 
     if repository:
         analysis_path = revision / "05-repository-analysis.md"
@@ -379,6 +430,30 @@ def render_fixture_dossier(
             "\n```\n"
         )
         analysis_path.write_text(analysis, encoding="utf-8")
+
+    if trd:
+        trd_hash = hashlib.sha256(trd.read_bytes()).hexdigest()
+        manifest = manifest_path.read_text(encoding="utf-8").replace(
+            "| trd-hash |", f"| {trd_hash} |"
+        )
+        manifest_path.write_text(manifest, encoding="utf-8")
+        report_path = revision / "12-trd-alignment.md"
+        report = report_path.read_text(encoding="utf-8")
+        report = report.replace(
+            "**Source:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201",
+            "**Source:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201\n**Fixture source hash:** "
+            + trd_hash,
+        )
+        if trd.name == "changed-trd.md":
+            report = report.replace(
+                "## TRD-001: Application architecture",
+                "## TRD-001: Application architecture with outbox relay",
+            )
+            report = report.replace(
+                "## Downstream impact\n\nNo impact.",
+                "## Downstream impact\n\nDownstream invalidation: 08-technical-plan.md, tasks-index.md",
+            )
+        report_path.write_text(report, encoding="utf-8")
     return revision
 
 

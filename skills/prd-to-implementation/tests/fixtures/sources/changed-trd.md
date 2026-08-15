@@ -1,5 +1,7 @@
 # TRD Architecture: Submit Application (revised)
 
+**Expected alignment status:** ALIGNED
+
 ## Revised target architecture
 
 - Replace the existing synchronous publish adapter with an outbox relay component.
