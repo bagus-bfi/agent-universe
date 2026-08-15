@@ -16,4 +16,4 @@ Read `09-memory.md`, `tasks-index.md`, every referenced `task.md`, `08-technical
 
 ## Inline orchestration
 
-Do not delegate tasks to other agents. Keep implementation, review, and verification in this session.
+- The inline rule is: do not delegate tasks to other agents. Keep implementation, review, and verification in this session.
