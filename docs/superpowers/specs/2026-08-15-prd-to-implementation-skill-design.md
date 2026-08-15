@@ -39,7 +39,7 @@ The skill will not:
 
 ## 4. Selected Approach
 
-Use a staged director workflow with deterministic phases and explicit artifact contracts. Codex remains accountable for the unified result. It may use bounded sub-agents for independent repository exploration or critique when justified by repository size or complexity, but it must normalize their findings into one source of truth before generating downstream artifacts.
+Use a staged director workflow with ordered phases and explicit artifact contracts. Codex remains accountable for the unified result. It may use bounded sub-agents for independent repository exploration or critique when justified by repository size or complexity, but it must normalize their findings into one source of truth before generating downstream artifacts.
 
 This approach was selected over:
 
@@ -66,8 +66,8 @@ This approach was selected over:
 The supplied PRD is the root source. The skill retrieves:
 
 - The root PRD page.
-- Its child user-story pages.
-- Child pages or Jira items explicitly referenced as requirement sources by the PRD or its user stories.
+- Direct child pages identified as user stories.
+- Deeper descendant pages or Jira items only when the PRD or an in-scope user story explicitly references them as requirement sources.
 - Attachments or embedded artifacts explicitly referenced as containing requirements, when Atlassian MCP can access them.
 
 It does not silently expand beyond that boundary. Atlassian page IDs, URLs, versions, timestamps, and content hashes are recorded. Full page copies are not stored.
@@ -134,7 +134,7 @@ Blocked or provisional runs may continue through repository analysis and a clear
 - Create the traceability matrix.
 - Produce the risk-based QA plan and validation snippets.
 - Design the technical architecture and contracts using repository-first conventions.
-- Map requirements and tests into ordered implementation tasks.
+- For a candidate ready run, map requirements and tests into ordered implementation tasks for validation. Publish those task artifacts only if every readiness gate passes.
 
 ### 6.6 Stage 6: Consistency validation and publication
 
@@ -281,7 +281,9 @@ Relationships are explicit:
 - A technical decision links to the requirements and code evidence that motivate it.
 - A task links to requirements, decisions, tests, dependencies, and verification steps.
 
-Unchanged identifiers remain stable across revisions. Removed identifiers are retired and never reassigned. Source citations use Confluence page references. Code evidence uses paths and symbols plus the inspected commit SHA; line numbers may be included as supplemental context but are not the stable identifier.
+On the first revision, IDs are assigned in source order within each entity type. On later revisions, the workflow first matches entities by Atlassian page ID plus their explicit source anchor, such as a story ID, heading, acceptance-criterion list item, or stable Jira key. If an anchor changed, it uses the previous normalized meaning and surrounding source context to propose a match. Ambiguous matches are recorded for human review rather than silently reusing an ID.
+
+Confirmed unchanged identifiers remain stable across revisions. Removed identifiers are retired and never reassigned. Source citations use Confluence page references. Code evidence uses paths and symbols plus the inspected commit SHA; line numbers may be included as supplemental context but are not the stable identifier.
 
 ## 10. Technical Plan Contract
 
