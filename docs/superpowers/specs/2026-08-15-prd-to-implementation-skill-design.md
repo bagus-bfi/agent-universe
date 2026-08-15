@@ -22,7 +22,7 @@ The skill will produce:
 4. Markdown validation snippets with concrete inputs, actions, expected outputs, assertions, setup, and cleanup for later implementation in the repository's test framework.
 5. When a TRD is supplied, a traceable architecture-alignment report covering product behavior, interfaces, data, messaging, security, non-functional requirements, operations, and repository constraints.
 6. A repository-specific technical plan covering architecture, flows, contracts, fields, data handling, security, observability, migration, rollout, and verification. It follows an aligned TRD when supplied and otherwise uses the existing repository-first design process.
-7. A compact memory file, atomic task graph, main-agent prompt, and bounded sub-agent prompts for Claude Code when readiness gates permit execution handoff.
+7. A compact memory file, atomic task graph, inline-execution prompt, sub-agent-driven orchestration prompt, and bounded task-specific sub-agent prompts for Claude Code when readiness gates permit execution handoff.
 8. Immutable revisions that explain additions, changes, removals, resolved or reopened alignment findings, and downstream impact when the selected FSD, linked PRD, optional TRD, or an in-scope child story changes.
 
 ## 3. Non-goals
@@ -30,6 +30,7 @@ The skill will produce:
 The skill will not:
 
 - Launch Claude Code or execute implementation tasks.
+- Choose or launch an implementation execution mode without asking the engineer.
 - Modify application code or add executable tests to application test directories.
 - Treat inferred requirements as approved product decisions.
 - Treat a TRD as authority to override conflicting product requirements.
@@ -177,6 +178,7 @@ Skip this gate when no TRD is supplied. Otherwise:
 - With minor gaps, follow the TRD for established direction, label missing details, and place gap-resolution work before dependent implementation work.
 - With a materially misaligned or blocked TRD, limit the technical plan to current-state evidence, conflict analysis, and resolution options; do not present it as executable.
 - For a candidate ready run, map requirements and tests into ordered implementation tasks for validation. Publish those task artifacts only if every readiness gate passes.
+- For a ready run, generate both inline and sub-agent-driven launch prompts from the same memory, task graph, scope, and verification contract. Defer mode selection until execution handoff.
 
 ### 6.7 Stage 7: Consistency validation and publication
 
@@ -214,12 +216,14 @@ A `READY_FOR_EXECUTION` revision additionally contains:
 ```text
 09-memory.md
 10-execution-prompt.md
+execution/
+├── inline-prompt.md
+└── subagent-driven-prompt.md
 tasks/
 ├── index.md
 ├── TASK-001-<slug>.md
 └── TASK-002-<slug>.md
 agents/
-├── main-agent-prompt.md
 └── subagents/
     ├── TASK-001-prompt.md
     └── TASK-002-prompt.md
@@ -292,21 +296,30 @@ Contains durable execution context only: purpose, vocabulary, confirmed constrai
 
 ### 8.11 `10-execution-prompt.md`
 
-Defines the Claude Code reading order, execution rules, scope boundaries, escalation rules, verification expectations, and completion-report format.
+Defines the shared Claude Code reading order, execution rules, scope boundaries, escalation rules, verification expectations, and completion-report format. It asks the engineer to choose inline or sub-agent-driven execution immediately before implementation and points to the matching launch prompt.
 
-### 8.12 `tasks/`
+### 8.12 `execution/`
+
+Contains both launch prompts for every ready dossier:
+
+- `inline-prompt.md` directs one Claude Code agent to execute the shared task graph sequentially, pause at defined checkpoints, preserve scope, and report verification evidence.
+- `subagent-driven-prompt.md` directs a main Claude Code agent to delegate only dependency-safe work, enforce file ownership, review each result, integrate changes, and run final verification. When the graph has no concurrency-safe tasks, it explicitly executes dependent tasks sequentially.
+
+Both prompts reference the same memory, tasks, architecture decisions, tests, repository state, and TRD alignment constraints. Choosing a mode never changes requirements, task IDs, readiness, or architecture.
+
+### 8.13 `tasks/`
 
 Contains the implementation dependency graph and atomic task contracts defined in Section 13.
 
-### 8.13 `agents/`
+### 8.14 `agents/`
 
-Contains the main-agent prompt and only those bounded sub-agent prompts justified by the task graph.
+Contains only those bounded task-specific sub-agent prompts justified by the task graph. Inline execution does not consume them.
 
-### 8.14 `11-readiness-report.md`
+### 8.15 `11-readiness-report.md`
 
 Records the readiness decision, TRD-alignment result when applicable, open blockers, coverage results, consistency checks, source stability, and whether an execution package was generated.
 
-### 8.15 `12-trd-alignment.md`
+### 8.16 `12-trd-alignment.md`
 
 Created only when a TRD is supplied. It contains:
 
@@ -477,9 +490,9 @@ Each task defines:
 
 `tasks/index.md` contains the dependency graph, recommended order, critical path, and concurrency-safe groups. Tasks with overlapping file ownership are not marked safe to run concurrently.
 
-### 13.2 Main-agent prompt
+### 13.2 Shared execution contract
 
-The main Claude Code prompt requires the executor to:
+Both launch modes require the executor to:
 
 1. Read the dossier in a defined order.
 2. Revalidate repository evidence against the current commit.
@@ -489,7 +502,17 @@ The main Claude Code prompt requires the executor to:
 6. Stop and escalate when implementation evidence contradicts the plan, a supplied TRD, or an unresolved alignment constraint.
 7. Report changed files, tests, command results, deviations, risks, and remaining work.
 
-### 13.3 Sub-agent prompts
+The skill asks the engineer which mode to use immediately before execution. It does not infer consent from task count, repository size, or available agents.
+
+### 13.3 Inline execution
+
+`execution/inline-prompt.md` instructs one Claude Code agent to execute the task graph in dependency order. It uses explicit review checkpoints between task groups, does not delegate implementation work, and performs repository-level verification after the final task.
+
+### 13.4 Sub-agent-driven execution
+
+`execution/subagent-driven-prompt.md` instructs the main Claude Code agent to delegate only tasks whose dependencies are satisfied and whose file-ownership boundaries do not overlap. The main agent reviews each result against the shared task contract, integrates approved changes, resolves cross-task issues, and performs final repository verification. If no tasks are concurrency-safe, it retains the sub-agent review workflow but runs dependent tasks sequentially.
+
+### 13.5 Task-specific sub-agent prompts
 
 Sub-agent prompts receive only shared memory and the bounded task context they need. They define scope, ownership, dependencies, expected evidence, and output format. They prohibit silent scope expansion and concurrent edits to overlapping areas. The main Claude Code agent remains responsible for integration and final verification.
 
@@ -557,6 +580,7 @@ A revision is ready only when:
 - Verification commands are concrete and repository-appropriate.
 - Source page versions remained stable through publication.
 - The execution prompt references only files present in the revision.
+- Both execution-mode prompts are present, reference the same task graph and required-reading set, and preserve identical scope, architecture, and verification requirements.
 - The readiness validator reports no blocking error.
 
 ## 17. Error Handling and Safety
@@ -571,6 +595,8 @@ A revision is ready only when:
 - A TRD conflict with FSD/PRD behavior produces a cited Product Owner and System Architect question; product requirements remain authoritative.
 - A TRD conflict with repository reality produces a cited System Architect and engineering question. A documented, feasible migration path may resolve the apparent conflict.
 - A materially misaligned TRD produces `12-trd-alignment.md` but no memory, task graph, execution prompt, or agent prompts.
+- A ready dossier contains both execution modes. If the engineer has not chosen one, the skill stops at execution handoff without changing dossier readiness or launching Claude Code.
+- Sub-agent-driven mode must not claim parallel execution when dependencies or file ownership require sequential work.
 - Unreadable required pages stop the run.
 - Inaccessible attachments or embedded artifacts become blockers when they may contain requirements.
 - Atlassian pagination, transient failures, and rate limits use bounded retries; exhausted retries produce a blocked report.
@@ -633,6 +659,8 @@ Deterministic synthetic fixtures cover:
 - Inaccessible child pages and requirement-bearing attachments.
 - Invalid traceability, missing files, cyclic tasks, incomplete fields, and a false-ready state.
 - Prompt-injection text embedded in synthetic PRD, FSD, and TRD content.
+- A ready dossier containing both inline and sub-agent-driven launch prompts over the same task graph.
+- A dependency-only task graph forcing sequential work even when sub-agent-driven mode is selected.
 
 Mechanical validators check:
 
@@ -644,6 +672,7 @@ Mechanical validators check:
 - Requirement-to-test and requirement-to-task coverage.
 - Task dependency validity and cycles.
 - Execution-prompt file references.
+- Presence and shared task/reference parity of both execution-mode prompts in ready revisions.
 - Absence of unresolved blockers in ready revisions.
 
 An optional integration smoke test may use a dedicated non-production Confluence fixture through Atlassian MCP. Synthetic fixtures remain the repeatable test base and contain no company data.
@@ -660,6 +689,7 @@ The design is successful when an engineer can invoke the skill in an arbitrary r
 - Grounds technical proposals in current repository evidence.
 - Provides actionable, risk-based QA coverage and concrete validation examples.
 - Gives Claude Code bounded, dependency-aware, verifiable implementation work.
+- Lets the engineer choose inline or sub-agent-driven execution at handoff without regenerating or changing the approved dossier.
 - Prevents execution handoff when the plan is not ready.
 - Produces a clear, source-aware revision when product requirements, TRD architecture, or repository evidence changes.
 - Remains usable across companies and repositories without company-specific assumptions.
