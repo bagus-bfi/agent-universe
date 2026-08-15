@@ -43,7 +43,7 @@ class TemplateTests(unittest.TestCase):
         inline = (TEMPLATES / "execution" / "inline-prompt.md").read_text(encoding="utf-8")
         subagent = (TEMPLATES / "execution" / "subagent-driven-prompt.md").read_text(encoding="utf-8")
         shared_markers = (
-            "Read `09-memory.md`, `tasks-index.md`, every referenced `task.md`, `08-technical-plan.md`, `06-test-plan.md`, and `11-readiness-report.md` before changing code.",
+            "Read `09-memory.md`, `tasks-index.md`, every referenced `tasks/TASK-###-<slug>.md`, `08-technical-plan.md`, `06-test-plan.md`, and `11-readiness-report.md` before changing code.",
             "Revalidate the commit SHA and source revision.",
             "Preserve unrelated changes.",
             "Execute one task boundary at a time.",

@@ -220,7 +220,6 @@ execution/
 ├── inline-prompt.md
 └── subagent-driven-prompt.md
 tasks/
-├── index.md
 ├── TASK-001-<slug>.md
 └── TASK-002-<slug>.md
 agents/

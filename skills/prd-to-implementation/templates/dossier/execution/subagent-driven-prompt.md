@@ -4,7 +4,7 @@ Use the shared task graph and delegate only dependency-safe tasks. Enforce expli
 
 ## Required reading and common rules
 
-Read `09-memory.md`, `tasks-index.md`, every referenced `task.md`, `08-technical-plan.md`, `06-test-plan.md`, and `11-readiness-report.md` before changing code.
+Read `09-memory.md`, `tasks-index.md`, every referenced `tasks/TASK-###-<slug>.md`, `08-technical-plan.md`, `06-test-plan.md`, and `11-readiness-report.md` before changing code.
 
 - Revalidate the commit SHA and source revision.
 - Preserve unrelated changes.

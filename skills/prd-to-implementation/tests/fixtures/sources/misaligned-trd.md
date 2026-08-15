@@ -1,5 +1,7 @@
 # TRD Architecture: Submit Application (misaligned)
 
+**Expected alignment status:** MISALIGNED
+
 ## Proposed architecture
 
 - Accept every duplicate submission and create a new application record.

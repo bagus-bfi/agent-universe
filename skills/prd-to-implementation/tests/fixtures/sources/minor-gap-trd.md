@@ -1,5 +1,7 @@
 # TRD Architecture: Submit Application (minor gap)
 
+**Expected alignment status:** MINOR_GAPS
+
 ## Target architecture
 
 - Use the existing HTTP API module, PostgreSQL transaction, unique idempotency key, and post-commit RabbitMQ event.

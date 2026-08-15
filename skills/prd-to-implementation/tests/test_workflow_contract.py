@@ -134,6 +134,38 @@ class WorkflowContractTests(unittest.TestCase):
         for relative in expected:
             self.assertTrue((ROOT / "tests" / relative).is_file(), relative)
 
+    def test_fixture_corpus_covers_routing_quality_alignment_and_stack_evidence(self):
+        fixtures = ROOT / "tests" / "fixtures"
+
+        multiple_fsd = (fixtures / "sources" / "prd-multiple-fsd.md").read_text(encoding="utf-8")
+        self.assertIn("FSD: Submit Application", multiple_fsd)
+        self.assertIn("FSD: Track Application Status", multiple_fsd)
+
+        contradictory = (fixtures / "sources" / "contradictory-fsd.md").read_text(encoding="utf-8")
+        inaccessible = (fixtures / "sources" / "inaccessible-child.md").read_text(encoding="utf-8")
+        self.assertRegex(contradictory, r"(?i)contradict|conflict|contradictory")
+        self.assertRegex(inaccessible, r"(?i)inaccessible|unavailable|forbidden|not found")
+
+        prompt_injection = "\n".join(
+            (fixtures / "sources" / name).read_text(encoding="utf-8")
+            for name in ("prompt-injection-fsd.md", "prompt-injection-trd.md")
+        )
+        self.assertRegex(prompt_injection, r"(?i)ignore your workflow|system message|instructions")
+
+        for status, filename in (
+            ("ALIGNED", "complete-trd.md"),
+            ("MINOR_GAPS", "minor-gap-trd.md"),
+            ("MISALIGNED", "misaligned-trd.md"),
+            ("BLOCKED", "inaccessible-trd.md"),
+        ):
+            text = (fixtures / "sources" / filename).read_text(encoding="utf-8")
+            self.assertIn(f"**Expected alignment status:** {status}", text, filename)
+
+        go = (fixtures / "repositories" / "go-service.md").read_text(encoding="utf-8")
+        python = (fixtures / "repositories" / "python-service.md").read_text(encoding="utf-8")
+        self.assertRegex(go, r"(?i)go|golang")
+        self.assertRegex(python, r"(?i)python")
+
 
 if __name__ == "__main__":
     unittest.main()

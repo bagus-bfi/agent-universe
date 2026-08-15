@@ -1,5 +1,7 @@
 # TRD Architecture retrieval record
 
+**Expected alignment status:** BLOCKED
+
 **Required architecture diagram:** submit-application-deployment.svg
 **Access status:** Inaccessible
 

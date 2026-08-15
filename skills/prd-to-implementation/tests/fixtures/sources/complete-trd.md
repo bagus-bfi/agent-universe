@@ -1,5 +1,7 @@
 # TRD Architecture: Submit Application
 
+**Expected alignment status:** ALIGNED
+
 ## Target architecture
 
 - Route authenticated `POST /applications` requests through the existing HTTP API module.
