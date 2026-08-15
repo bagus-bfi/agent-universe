@@ -6,6 +6,8 @@
 **Skill version:** {{SKILL_VERSION}}
 **Previous revision:** {{PREVIOUS_REVISION_OR_NONE}}
 **Generated at:** {{ISO_8601_TIMESTAMP}}
+**TRD supplied:** {{YES_OR_NO}}
+**TRD alignment status:** {{ALIGNED_OR_MINOR_GAPS_OR_MISALIGNED_OR_BLOCKED_OR_NOT_APPLICABLE}}
 
 ## Product sources
 

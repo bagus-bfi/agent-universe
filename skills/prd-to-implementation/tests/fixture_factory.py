@@ -16,18 +16,44 @@ def build_dossier(
     execution = revision / "execution"
     tasks.mkdir(parents=True)
 
+    trd_source = (
+        "| TRD Architecture (optional) | 201 | https://example.atlassian.net/wiki/spaces/ARCH/pages/201 | 3 | 2026-08-15 | trd-hash | accessible |"
+        if trd_alignment
+        else "| TRD Architecture (optional) | None | None | None | None | None | not supplied |"
+    )
     manifest = """# Source Manifest
 
+**Feature slug:** accept-applications
+**Revision:** v001
 **Readiness:** {readiness}
+**Skill version:** 1.0.0
+**Previous revision:** None
+**Generated at:** 2026-08-15T00:00:00Z
 **FSD supplied:** Yes
 **Selected FSD:** FSD-001
 **Linked PRD:** https://example.atlassian.net/wiki/spaces/PRODUCT/pages/100
 **TRD supplied:** {trd_supplied}
-{trd_status}
+**TRD alignment status:** {trd_status}
+
+## Product sources
+
+| Role | Page ID | URL | Version | Updated | Content hash | Access status |
+|---|---|---|---|---|---|---|
+| FSD | 101 | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101 | 5 | 2026-08-15 | fsd-hash | accessible |
+| PRD | 100 | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/100 | 2 | 2026-08-15 | prd-hash | accessible |
+{trd_source}
+
+## Repository state
+
+**Root:** /workspace/app
+**Branch:** main
+**Commit SHA:** abc123
+**Dirty status:** clean
 """.format(
         readiness=readiness,
         trd_supplied="Yes" if trd_alignment else "No",
-        trd_status=(f"**TRD alignment status:** {trd_alignment}" if trd_alignment else ""),
+        trd_status=trd_alignment or "Not applicable",
+        trd_source=trd_source,
     )
     _write(revision / "00-source-manifest.md", manifest)
     _write(
@@ -173,18 +199,26 @@ No migration; deploy gradually and rollback the release.
 
 ## Comparison matrix
 
-| Area | Result |
-|---|---|
-| Functional | {trd_alignment} |
+| Area | FSD/PRD evidence | TRD evidence | Repository evidence | Result / Status | Impact | Source references | Recommendation | Finding IDs |
+|---|---|---|---|---|---|---|---|---|
+| Functional | FSD-001 | TRD-001 | /workspace/app | {trd_alignment} | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#functional | adopt | ALIGN-001 |
+| Interface | FSD-001 | TRD-001 | /workspace/app | {trd_alignment} | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#interface | adopt | ALIGN-001 |
+| Data | FSD-001 | TRD-001 | /workspace/app | {trd_alignment} | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#data | adopt | ALIGN-001 |
+| Security | FSD-001 | TRD-001 | /workspace/app | {trd_alignment} | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#security | adopt | ALIGN-001 |
+| Non-functional | FSD-001 | TRD-001 | /workspace/app | {trd_alignment} | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#non-functional | adopt | ALIGN-001 |
+| Operational | FSD-001 | TRD-001 | /workspace/app | {trd_alignment} | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#operational | adopt | ALIGN-001 |
+| Repository | FSD-001 | TRD-001 | /workspace/app | {trd_alignment} | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#repository | adopt | ALIGN-001 |
 
 ## TRD-001: Application architecture
 
 **Source:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201
+**Source anchor:** Application architecture
 **Linked IDs:** FSD-001, REQ-001
 
 ## ALIGN-001: Architecture comparison
 
 **Finding status:** {trd_alignment}
+**Source references:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201#application-architecture
 **Linked IDs:** TRD-001, FSD-001
 
 ## Aligned areas
@@ -203,6 +237,14 @@ None.
 
 None.
 
+## Inaccessible evidence
+
+None.
+
+## Assumptions
+
+None.
+
 ## Questions
 
 None.
@@ -210,6 +252,10 @@ None.
 ## Downstream impact
 
 No impact.
+
+## Recommendations
+
+Use the aligned architecture.
 """,
         )
 

@@ -42,6 +42,36 @@ DEFINITION_FILES = {
 
 VALID_READINESS = {"BLOCKED", "PROVISIONAL", "READY_FOR_EXECUTION"}
 VALID_TRD_ALIGNMENT = {"ALIGNED", "MINOR_GAPS", "MISALIGNED", "BLOCKED"}
+TRD_COMPARISON_AREAS = {
+    "functional",
+    "interface",
+    "data",
+    "security",
+    "non-functional",
+    "operational",
+    "repository",
+}
+TRD_REPORT_SECTIONS = {
+    "comparison matrix",
+    "aligned areas",
+    "minor gaps",
+    "material conflicts",
+    "repository conflicts",
+    "inaccessible evidence",
+    "assumptions",
+    "questions",
+    "downstream impact",
+    "recommendations",
+}
+EXECUTION_ARTIFACT_FILENAMES = {
+    "09-memory.md",
+    "10-execution-prompt.md",
+    "tasks-index.md",
+    "inline-prompt.md",
+    "subagent-driven-prompt.md",
+    "subagent-prompt.md",
+    "task.md",
+}
 REQUIRED_TECHNICAL_SECTIONS = {
     "current state",
     "proposed architecture",
@@ -85,7 +115,18 @@ def validate_dossier(revision: Path) -> list[Issue]:
     if readiness not in VALID_READINESS:
         issues.append(_issue("INVALID_READINESS", manifest_path, "readiness must be BLOCKED, PROVISIONAL, or READY_FOR_EXECUTION"))
 
-    trd_supplied = (parse_field(manifest, "TRD supplied") or "No").casefold() == "yes"
+    trd_declaration = (parse_field(manifest, "TRD supplied") or "").casefold()
+    trd_in_sources = _has_supplied_trd_source(manifest)
+    trd_declared = trd_declaration == "yes"
+    if trd_in_sources != trd_declared:
+        issues.append(
+            _issue(
+                "TRD_SOURCE_DECLARATION_MISMATCH",
+                manifest_path,
+                "the TRD source row and TRD supplied declaration must agree",
+            )
+        )
+    trd_supplied = trd_in_sources or trd_declared
     trd_alignment = (parse_field(manifest, "TRD alignment status") or "").upper()
     alignment_path = revision / "12-trd-alignment.md"
     if trd_supplied:
@@ -93,7 +134,9 @@ def validate_dossier(revision: Path) -> list[Issue]:
             issues.append(_issue("MISSING_TRD_ALIGNMENT_REPORT", alignment_path, "a supplied TRD requires an alignment report"))
         if trd_alignment not in VALID_TRD_ALIGNMENT:
             issues.append(_issue("INVALID_TRD_ALIGNMENT", manifest_path, "TRD alignment must be ALIGNED, MINOR_GAPS, MISALIGNED, or BLOCKED"))
-        elif readiness == "READY_FOR_EXECUTION" and trd_alignment == "MINOR_GAPS":
+        if trd_alignment in VALID_TRD_ALIGNMENT and alignment_path.is_file():
+            issues.extend(_trd_alignment_report_issues(alignment_path, trd_alignment))
+        if readiness == "READY_FOR_EXECUTION" and trd_alignment == "MINOR_GAPS":
             issues.append(_issue("TRD_MINOR_GAP_READY", manifest_path, "MINOR_GAPS cannot be READY_FOR_EXECUTION"))
         elif readiness == "READY_FOR_EXECUTION" and trd_alignment in {"MISALIGNED", "BLOCKED"}:
             issues.append(_issue("TRD_MISALIGNMENT_READY", manifest_path, f"{trd_alignment} cannot be READY_FOR_EXECUTION"))
@@ -153,7 +196,123 @@ def _issue(code: str, path: Path, message: str) -> Issue:
 
 
 def _has_execution_artifacts(revision: Path, task_paths: list[Path]) -> bool:
-    return bool(task_paths) or any((revision / relative_path).exists() for relative_path in READY_FILES)
+    return bool(task_paths) or any(_is_execution_artifact(path) for path in revision.rglob("*.md"))
+
+
+def _is_execution_artifact(path: Path) -> bool:
+    filename = path.name.casefold()
+    stem = path.stem.casefold()
+    return (
+        filename in EXECUTION_ARTIFACT_FILENAMES
+        or "memory" in stem
+        or "prompt" in stem
+        or stem == "task"
+        or stem.startswith("task-")
+        or stem.startswith("task_")
+    )
+
+
+def _has_supplied_trd_source(manifest: str) -> bool:
+    for row in _markdown_table_rows(manifest, "product sources"):
+        if row and row[0].casefold().startswith("trd"):
+            return any(_is_supplied_source_value(value) for value in row[1:-1])
+    return False
+
+
+def _is_supplied_source_value(value: str) -> bool:
+    normalized = value.strip().casefold()
+    return bool(normalized) and normalized not in {"none", "n/a", "not applicable", "-"} and not (
+        normalized.startswith("{{") and normalized.endswith("}}")
+    )
+
+
+def _trd_alignment_report_issues(path: Path, manifest_status: str) -> list[Issue]:
+    report = _read(path)
+    report_status = (parse_field(report, "Alignment status") or "").upper()
+    issues: list[Issue] = []
+    if report_status != manifest_status:
+        issues.append(
+            _issue(
+                "TRD_ALIGNMENT_STATUS_MISMATCH",
+                path,
+                "TRD alignment report status must match the source manifest",
+            )
+        )
+    if not _has_complete_trd_evidence(report):
+        issues.append(
+            _issue(
+                "INCOMPLETE_TRD_ALIGNMENT_REPORT",
+                path,
+                "TRD alignment requires all comparison areas, traceable TRD/ALIGN entities, and cited evidence",
+            )
+        )
+    return issues
+
+
+def _has_complete_trd_evidence(report: str) -> bool:
+    headings = {line[3:].strip().casefold() for line in report.splitlines() if line.startswith("## ")}
+    if not TRD_REPORT_SECTIONS.issubset(headings):
+        return False
+
+    rows = _markdown_table_rows(report, "comparison matrix")
+    if not rows:
+        return False
+    header, *data_rows = rows
+    if len(header) < 9:
+        return False
+    rows_by_area = {row[0].casefold(): row for row in data_rows if len(row) >= 9}
+    if not TRD_COMPARISON_AREAS.issubset(rows_by_area):
+        return False
+    if any(
+        not rows_by_area[area][6].strip() or not rows_by_area[area][8].strip()
+        for area in TRD_COMPARISON_AREAS
+    ):
+        return False
+
+    trd_sections = _stable_sections(report, "TRD")
+    align_sections = _stable_sections(report, "ALIGN")
+    return bool(trd_sections) and bool(align_sections) and all(
+        (parse_field(section, "Source") or parse_field(section, "Source page"))
+        and parse_field(section, "Source anchor")
+        for section in trd_sections
+    ) and all(
+        parse_field(section, "Source references") and parse_field(section, "Linked IDs")
+        for section in align_sections
+    )
+
+
+def _markdown_table_rows(text: str, section_title: str) -> list[list[str]]:
+    section = _section_body(text, section_title)
+    rows: list[list[str]] = []
+    for line in section.splitlines():
+        stripped = line.strip()
+        if not (stripped.startswith("|") and stripped.endswith("|")):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and all(set(cell) <= {"-", ":"} for cell in cells):
+            continue
+        rows.append(cells)
+    return rows
+
+
+def _section_body(text: str, section_title: str) -> str:
+    lines = text.splitlines()
+    target = f"## {section_title}".casefold()
+    start = next((index + 1 for index, line in enumerate(lines) if line.strip().casefold() == target), None)
+    if start is None:
+        return ""
+    end = next((index for index in range(start, len(lines)) if lines[index].startswith("## ")), len(lines))
+    return "\n".join(lines[start:end])
+
+
+def _stable_sections(text: str, prefix: str) -> list[str]:
+    lines = text.splitlines()
+    sections: list[str] = []
+    for index, line in enumerate(lines):
+        if line.startswith(f"## {prefix}-"):
+            end = next((candidate for candidate in range(index + 1, len(lines)) if lines[candidate].startswith("## ")), len(lines))
+            sections.append("\n".join(lines[index + 1 : end]))
+    return sections
 
 
 def _collect_entities(revision: Path, task_paths: list[Path]) -> list[Entity]:

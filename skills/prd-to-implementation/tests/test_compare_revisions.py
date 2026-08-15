@@ -37,6 +37,35 @@ class CompareRevisionTests(unittest.TestCase):
             delta = compare_revisions(old, new)
         self.assertIn("REQ-001", delta["unchanged"])
 
+    def test_revision_bookkeeping_does_not_change_source_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = build_dossier(root / "old")
+            new = build_dossier(root / "new")
+            manifest = new / "00-source-manifest.md"
+            text = manifest.read_text(encoding="utf-8")
+            text = text.replace("**Revision:** v001", "**Revision:** v002")
+            text = text.replace("**Readiness:** READY_FOR_EXECUTION", "**Readiness:** PROVISIONAL")
+            text = text.replace("**Skill version:** 1.0.0", "**Skill version:** 1.1.0")
+            text = text.replace("**Previous revision:** None", "**Previous revision:** v001")
+            text = text.replace("**Generated at:** 2026-08-15T00:00:00Z", "**Generated at:** 2026-08-16T00:00:00Z")
+            manifest.write_text(text, encoding="utf-8")
+            delta = compare_revisions(old, new)
+        self.assertFalse(delta["source_metadata_changed"])
+
+    def test_source_fingerprint_change_changes_source_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = build_dossier(root / "old")
+            new = build_dossier(root / "new")
+            manifest = new / "00-source-manifest.md"
+            manifest.write_text(
+                manifest.read_text(encoding="utf-8").replace("| fsd-hash |", "| fsd-hash-v2 |"),
+                encoding="utf-8",
+            )
+            delta = compare_revisions(old, new)
+        self.assertTrue(delta["source_metadata_changed"])
+
     def test_trd_and_alignment_changes_are_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

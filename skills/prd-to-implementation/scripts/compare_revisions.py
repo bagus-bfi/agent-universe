@@ -5,13 +5,19 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import re
 
 from dossier_common import Entity, normalize_body, parse_field, split_entity_sections
 
 
 COMPARABLE_PREFIXES = {"FSD", "TRD", "ALIGN", "US", "REQ", "AC", "TEST", "DEC", "TASK"}
-GENERATED_AT_LINE = re.compile(r"^\s*\*\*Generated at:\*\*.*$", re.IGNORECASE)
+SOURCE_DECLARATION_FIELDS = (
+    "FSD supplied",
+    "Selected FSD",
+    "Linked PRD",
+    "TRD supplied",
+    "TRD alignment status",
+)
+REPOSITORY_FINGERPRINT_FIELDS = ("Root", "Branch", "Commit SHA", "Dirty status")
 
 
 def compare_revisions(old_revision: Path, new_revision: Path) -> dict[str, object]:
@@ -76,7 +82,36 @@ def _normalized_manifest(revision: Path) -> str:
     if not manifest_path.is_file():
         return ""
     content = manifest_path.read_text(encoding="utf-8")
-    return normalize_body("\n".join(line for line in content.splitlines() if not GENERATED_AT_LINE.match(line)))
+    declarations = tuple(
+        (field, normalize_body(parse_field(content, field) or ""))
+        for field in SOURCE_DECLARATION_FIELDS
+    )
+    repository = tuple(
+        (field, normalize_body(parse_field(content, field) or ""))
+        for field in REPOSITORY_FINGERPRINT_FIELDS
+    )
+    return repr((declarations, _product_source_rows(content), repository))
+
+
+def _product_source_rows(manifest: str) -> tuple[tuple[str, ...], ...]:
+    lines = manifest.splitlines()
+    start = next(
+        (index + 1 for index, line in enumerate(lines) if line.strip().casefold() == "## product sources"),
+        None,
+    )
+    if start is None:
+        return ()
+    end = next((index for index in range(start, len(lines)) if lines[index].startswith("## ")), len(lines))
+    rows: list[tuple[str, ...]] = []
+    for line in lines[start:end]:
+        stripped = line.strip()
+        if not (stripped.startswith("|") and stripped.endswith("|")):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if not cells or cells[0].casefold() == "role" or all(set(cell) <= {"-", ":"} for cell in cells):
+            continue
+        rows.append(tuple(normalize_body(cell) for cell in cells))
+    return tuple(rows)
 
 
 def main() -> int:

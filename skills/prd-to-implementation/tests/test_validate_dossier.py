@@ -54,6 +54,51 @@ class ValidateDossierTests(unittest.TestCase):
             (revision / "12-trd-alignment.md").unlink()
             self.assertIn("MISSING_TRD_ALIGNMENT_REPORT", self.codes(revision))
 
+    def test_trd_source_row_without_declarations_activates_alignment_gate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            manifest_path = revision / "00-source-manifest.md"
+            manifest = manifest_path.read_text(encoding="utf-8")
+            manifest = "\n".join(
+                line
+                for line in manifest.splitlines()
+                if not line.startswith("**TRD supplied:")
+                and not line.startswith("**TRD alignment status:")
+            )
+            manifest_path.write_text(manifest, encoding="utf-8")
+            codes = self.codes(revision)
+            self.assertIn("TRD_SOURCE_DECLARATION_MISMATCH", codes)
+            self.assertIn("INVALID_TRD_ALIGNMENT", codes)
+
+    def test_trd_manifest_and_report_status_must_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            report.write_text(
+                report.read_text(encoding="utf-8").replace(
+                    "**Alignment status:** ALIGNED", "**Alignment status:** MISALIGNED", 1
+                ),
+                encoding="utf-8",
+            )
+            self.assertIn("TRD_ALIGNMENT_STATUS_MISMATCH", self.codes(revision))
+
+    def test_trd_report_requires_all_comparison_areas_and_traceable_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            text = report.read_text(encoding="utf-8")
+            text = text.replace(
+                "| Repository | FSD-001 | TRD-001 | /workspace/app | ALIGNED | no impact | https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#repository | adopt | ALIGN-001 |\n",
+                "",
+            )
+            text = text.replace("**Source anchor:** Application architecture", "**Source anchor:**")
+            text = text.replace(
+                "**Source references:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201#application-architecture",
+                "**Source references:**",
+            )
+            report.write_text(text, encoding="utf-8")
+            self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
+
     def test_minor_trd_gap_cannot_be_ready(self):
         with tempfile.TemporaryDirectory() as directory:
             revision = build_dossier(Path(directory), trd_alignment="MINOR_GAPS")
@@ -101,6 +146,31 @@ class ValidateDossierTests(unittest.TestCase):
                 technical_plan = (revision / "08-technical-plan.md").read_text(encoding="utf-8")
                 self.assertNotIn("TASK-", technical_plan)
                 self.assertNotIn("UNKNOWN_REFERENCE", self.codes(revision))
+
+    def test_non_ready_revisions_reject_root_and_nested_execution_artifacts(self):
+        artifacts = (
+            "09-memory.md",
+            "10-execution-prompt.md",
+            "tasks-index.md",
+            "inline-prompt.md",
+            "subagent-driven-prompt.md",
+            "subagent-prompt.md",
+            "task.md",
+            "execution/inline-prompt.md",
+            "execution/subagent-driven-prompt.md",
+            "nested/execution-memory.md",
+            "nested/TASK-001-implementation.md",
+            "nested/agent-prompt.md",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for readiness in ("PROVISIONAL", "BLOCKED"):
+                for artifact in artifacts:
+                    with self.subTest(readiness=readiness, artifact=artifact):
+                        revision = build_dossier(Path(directory) / readiness / artifact, readiness=readiness)
+                        path = revision / artifact
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text("execution artifact\n", encoding="utf-8")
+                        self.assertIn("UNEXPECTED_EXECUTION_ARTIFACT", self.codes(revision))
 
     def test_open_major_question_blocks_ready_status(self):
         with tempfile.TemporaryDirectory() as directory:
