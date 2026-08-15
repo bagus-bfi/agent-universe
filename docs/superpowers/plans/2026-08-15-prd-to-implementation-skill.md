@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build and install a reusable Codex director skill that converts a selected Confluence FSD (with linked PRD context and child stories), optionally compares a supplied TRD Architecture, and produces a versioned, repository-aware Markdown dossier for separate Claude Code execution.
+**Goal:** Build and install a reusable Codex director skill that converts a selected Confluence FSD (with linked PRD context and child stories), optionally compares a supplied TRD Architecture, and produces a versioned, repository-aware Markdown dossier with selectable inline or sub-agent-driven Claude Code execution modes.
 
-**Architecture:** Keep the skill's reasoning workflow in a concise `SKILL.md` router plus focused Markdown references and templates. Use dependency-free Python command-line tools for mechanical dossier validation and revision comparison; product interpretation and architecture decisions remain with Codex. Store the canonical package in this repository and install it into the personal Codex skills directory with a verified symlink after all tests pass.
+**Architecture:** Keep the skill's reasoning workflow in a concise `SKILL.md` router plus focused Markdown references and templates. Generate one immutable task graph and two execution launch prompts—inline and sub-agent-driven—so the engineer chooses orchestration at handoff without changing scope or readiness. Use dependency-free Python command-line tools for mechanical dossier validation and revision comparison; product interpretation and architecture decisions remain with Codex. Store the canonical package in this repository and install it into the personal Codex skills directory with a verified symlink after all tests pass.
 
 **Tech Stack:** Markdown, Python 3 standard library, `unittest`, Atlassian MCP at runtime, Git
 
@@ -20,6 +20,8 @@
 - The planning skill must not launch Claude Code, change application code, execute generated validation snippets, or publish external comments without explicit approval.
 - Full Confluence page copies and secrets must not be written into dossiers.
 - Only `READY_FOR_EXECUTION` revisions may contain memory, tasks, and agent execution prompts.
+- Every `READY_FOR_EXECUTION` revision must contain both execution launch prompts. The skill asks the engineer to choose one before implementation and does not infer a mode automatically.
+- Both launch prompts must reference the same memory, task graph, scope, architecture constraints, tests, and verification contract. Sub-agent-driven mode must fall back to sequential execution when dependencies or file ownership prevent safe concurrency.
 - Existing revision directories and human-managed `inputs/` files must never be overwritten.
 - All generated dossier artifacts remain Markdown; the validator and comparator may emit terminal text or JSON.
 - Use only the Python standard library so the skill can run in arbitrary repositories without dependency installation.
@@ -40,7 +42,7 @@ skills/prd-to-implementation/
 │   ├── trd-alignment.md                      # TRD comparison matrix, status, and conflict rules
 │   ├── technical-planning.md                 # Architecture, contracts, fields, security, and rollout contract
 │   ├── qa-planning.md                        # Risk-based scenario and validation-snippet contract
-│   ├── execution-handoff.md                  # Memory, tasks, main-agent, and sub-agent handoff contract
+│   ├── execution-handoff.md                  # Memory, tasks, and selectable execution-mode handoff contract
 │   ├── revisioning.md                        # Immutable revisions and impact analysis
 │   └── technologies/
 │       ├── golang.md                         # Generic Go planning and QA checks
@@ -66,7 +68,9 @@ skills/prd-to-implementation/
 │   ├── 12-trd-alignment.md                   # Optional TRD comparison report
 │   ├── task.md                               # Atomic TASK artifact template
 │   ├── tasks-index.md                        # Dependency graph and concurrency groups
-│   ├── main-agent-prompt.md                  # Main Claude agent prompt
+│   ├── execution/
+│   │   ├── inline-prompt.md                   # Single-agent Claude execution launch prompt
+│   │   └── subagent-driven-prompt.md          # Main Claude orchestration launch prompt
 │   └── subagent-prompt.md                    # Bounded sub-agent prompt
 ├── scripts/
 │   ├── dossier_common.py                     # Shared Markdown entity and field parsing
@@ -258,12 +262,13 @@ REQUIRED = {
     "07-validation-scripts.md": ("# Validation Scripts", "## Safety", "**Production-safe:**", "**Cleanup:**"),
     "08-technical-plan.md": ("# Technical Plan", "## Current state", "## Proposed architecture", "## API and event contracts", "## Field dictionary", "## Security", "### DEC-001:"),
     "09-memory.md": ("# Execution Memory", "## Confirmed context", "## Approved decisions", "## Non-goals"),
-    "10-execution-prompt.md": ("# Claude Code Execution Prompt", "## Required reading", "## Execution rules", "## Completion report"),
+    "10-execution-prompt.md": ("# Claude Code Execution Prompt", "Which execution mode do you want", "inline", "sub-agent-driven", "## Required reading", "## Execution rules", "## Completion report"),
+    "inline-prompt.md": ("# Inline Execution Prompt", "shared task graph", "sequential", "verification"),
+    "subagent-driven-prompt.md": ("# Sub-agent-Driven Execution Prompt", "dependency-safe", "file ownership", "sequential fallback", "final verification"),
     "11-readiness-report.md": ("# Readiness Report", "**Readiness:**", "**Validator result:**", "## Coverage"),
     "12-trd-alignment.md": ("# TRD Alignment", "**Alignment status:**", "## Comparison matrix", "## Material conflicts", "## Recommendations"),
     "task.md": ("# TASK-001:", "**Requirements:**", "**Dependencies:**", "**Verification:**", "**Escalate when:**"),
     "tasks-index.md": ("# Task Index", "## Dependency graph", "## Execution order", "## Concurrency-safe groups"),
-    "main-agent-prompt.md": ("# Main Agent Prompt", "## Scope", "## Integration responsibility"),
     "subagent-prompt.md": ("# Sub-agent Prompt", "**Task:**", "**Owned paths:**", "## Output contract"),
 }
 
@@ -276,7 +281,7 @@ class TemplateTests(unittest.TestCase):
                 self.assertIn(marker, text, f"{name} lacks {marker}")
 
     def test_templates_contain_no_company_policy(self):
-        text = "\n".join(path.read_text(encoding="utf-8") for path in TEMPLATES.glob("*.md"))
+        text = "\n".join(path.read_text(encoding="utf-8") for path in TEMPLATES.rglob("*.md"))
         self.assertNotIn("BFI", text)
 
 
@@ -340,7 +345,7 @@ The technical plan must include current state, proposed architecture, alternativ
 
 - [ ] **Step 6: Create readiness and execution templates**
 
-Create `09-memory.md` through `subagent-prompt.md`. `10-execution-prompt.md` must list the required reading order explicitly and contain these rules: revalidate the commit SHA, preserve unrelated changes, execute one task boundary at a time, stop on plan/repository contradiction, run repository verification, and report evidence. `task.md` must include scope, non-scope, owned paths, requirements, decisions, tests, dependencies, implementation guidance, verification, acceptance criteria, rollback, completion evidence, and escalation conditions.
+Create `09-memory.md`, `10-execution-prompt.md`, `execution/inline-prompt.md`, `execution/subagent-driven-prompt.md`, `task.md`, `tasks-index.md`, and `subagent-prompt.md`. `10-execution-prompt.md` must ask `Which execution mode do you want: inline or sub-agent-driven?` and link both launch prompts. Both launch prompts must list the same required reading order and rules: revalidate the commit SHA, preserve unrelated changes, execute one task boundary at a time, stop on plan/repository contradiction, run repository verification, and report evidence. The inline prompt must forbid delegation; the sub-agent-driven prompt must enforce dependency-safe delegation, file ownership, review, integration, and sequential fallback. `task.md` must include scope, non-scope, owned paths, requirements, decisions, tests, dependencies, implementation guidance, verification, acceptance criteria, rollback, completion evidence, and escalation conditions.
 
 - [ ] **Step 7: Run the template contract tests**
 
@@ -558,6 +563,12 @@ class ValidateDossierTests(unittest.TestCase):
             (revision / "10-execution-prompt.md").unlink()
             self.assertIn("MISSING_READY_ARTIFACT", self.codes(revision))
 
+    def test_ready_revision_requires_both_execution_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            (revision / "execution" / "subagent-driven-prompt.md").unlink()
+            self.assertIn("MISSING_EXECUTION_MODE_ARTIFACT", self.codes(revision))
+
     def test_open_major_question_blocks_ready_status(self):
         with tempfile.TemporaryDirectory() as directory:
             revision = build_dossier(Path(directory), open_major=True)
@@ -618,7 +629,10 @@ BASE_FILES = {
     "06-test-plan.md", "07-validation-scripts.md", "08-technical-plan.md",
     "11-readiness-report.md",
 }
-READY_FILES = {"09-memory.md", "10-execution-prompt.md", "tasks/index.md", "agents/main-agent-prompt.md"}
+READY_FILES = {
+    "09-memory.md", "10-execution-prompt.md", "execution/inline-prompt.md",
+    "execution/subagent-driven-prompt.md", "tasks/index.md",
+}
 DEFINITION_FILES = {
     "FSD": ("01-feature-summary.md",),
     "TRD": ("12-trd-alignment.md",),
@@ -654,7 +668,9 @@ Implement these exact checks and codes:
 | `INVALID_TRD_ALIGNMENT` | TRD alignment status is not `ALIGNED`, `MINOR_GAPS`, `MISALIGNED`, or `BLOCKED` |
 | `TRD_MINOR_GAP_READY` | A `READY_FOR_EXECUTION` revision declares `MINOR_GAPS` |
 | `TRD_MISALIGNMENT_READY` | A `READY_FOR_EXECUTION` revision declares `MISALIGNED` or `BLOCKED` |
-| `MISSING_READY_ARTIFACT` | A ready-only file, task index, task file, or main-agent prompt is absent |
+| `MISSING_READY_ARTIFACT` | A ready-only file, task index, task file, or shared execution prompt is absent |
+| `MISSING_EXECUTION_MODE_ARTIFACT` | A ready revision lacks `execution/inline-prompt.md` or `execution/subagent-driven-prompt.md` |
+| `EXECUTION_MODE_REFERENCE_MISMATCH` | The two launch prompts do not reference the same shared memory, task graph, or verification contract |
 | `UNEXPECTED_EXECUTION_ARTIFACT` | A blocked/provisional revision contains memory, tasks, or agent prompts |
 | `DUPLICATE_ID` | An entity ID has more than one definition |
 | `UNKNOWN_REFERENCE` | An ID reference has no definition |
@@ -697,7 +713,7 @@ if __name__ == "__main__":
 
 Run: `python3 -m unittest skills/prd-to-implementation/tests/test_validate_dossier.py -v`
 
-Expected: 12 tests PASS.
+Expected: 13 tests PASS.
 
 Run: `python3 skills/prd-to-implementation/scripts/validate_dossier.py skills/prd-to-implementation/tests/fixtures/nonexistent`
 
@@ -850,7 +866,7 @@ REFERENCE_MARKERS = {
     "trd-alignment.md": ("TRD-001", "ALIGN-001", "ALIGNED", "MINOR_GAPS", "MISALIGNED", "BLOCKED", "comparison matrix", "repository constraints"),
     "technical-planning.md": ("current state", "proposed architecture", "API", "field dictionary", "security", "rollback"),
     "qa-planning.md": ("edge", "corner", "authorization", "concurrency", "cleanup", "production"),
-    "execution-handoff.md": ("memory", "task", "sub-agent", "owned paths", "completion evidence"),
+    "execution-handoff.md": ("memory", "task", "inline", "sub-agent", "mode", "owned paths", "sequential", "completion evidence"),
     "revisioning.md": ("immutable", "added", "modified", "removed", "retired", "READY_FOR_EXECUTION"),
 }
 
@@ -885,7 +901,7 @@ Expected: FAIL with `FileNotFoundError` for `references/source-acquisition.md`.
 
 `qa-planning.md` must include the full risk taxonomy, per-test field contract, concrete assertion rules, validation-snippet safety, secrets placeholders, environment guards, cleanup, and no execution.
 
-`execution-handoff.md` must define durable memory exclusions, atomic task size, dependency graph, owned paths, concurrency safety, main-agent reading order, contradiction escalation, verification evidence, and bounded sub-agent context.
+`execution-handoff.md` must define durable memory exclusions, atomic task size, dependency graph, owned paths, concurrency safety, the shared reading order, execution-mode chooser, inline execution rules, sub-agent-driven orchestration, sequential fallback, contradiction escalation, verification evidence, and bounded sub-agent context.
 
 `revisioning.md` must define immutable `vNNN` directories, managed `index.md`, human-managed inputs, stable-ID reuse for FSD/TRD/alignment entities, retired IDs, comparator use, semantic classification by Codex, TRD fingerprint changes, downstream invalidation, and all three readiness statuses plus the four TRD-alignment statuses.
 
@@ -1020,6 +1036,8 @@ class WorkflowContractTests(unittest.TestCase):
             "only READY_FOR_EXECUTION",
             "recheck every Atlassian page version",
             "never overwrite an existing revision",
+            "ask the engineer to choose inline or sub-agent-driven execution",
+            "do not infer a mode automatically",
         ):
             self.assertIn(phrase, skill)
 
@@ -1044,6 +1062,18 @@ class WorkflowContractTests(unittest.TestCase):
             "do not generate execution artifacts",
         ):
             self.assertIn(phrase, skill)
+
+    def test_execution_modes_are_both_available_and_mode_neutral(self):
+        chooser = (ROOT / "templates" / "dossier" / "10-execution-prompt.md").read_text(encoding="utf-8")
+        inline = (ROOT / "templates" / "dossier" / "execution" / "inline-prompt.md").read_text(encoding="utf-8")
+        subagent = (ROOT / "templates" / "dossier" / "execution" / "subagent-driven-prompt.md").read_text(encoding="utf-8")
+        self.assertIn("Which execution mode do you want", chooser)
+        for marker in ("shared task graph", "commit SHA", "verification"):
+            self.assertIn(marker, inline)
+            self.assertIn(marker, subagent)
+        self.assertIn("do not delegate", inline)
+        self.assertIn("dependency-safe", subagent)
+        self.assertIn("sequential fallback", subagent)
 
     def test_source_and_repository_fixtures_cover_failure_and_stack_detection(self):
         expected = (
@@ -1089,11 +1119,12 @@ Keep it at or below 240 lines. Define these ordered sections and exact responsib
 5. `Product readiness gate`: draft product questions, require explicit approval immediately before posting, and prevent execution artifacts for blocked/provisional product status.
 6. `Explore the repository`: load `repository-analysis.md` and only detected technology references.
 7. `TRD alignment gate`: when a TRD is supplied, load `trd-alignment.md`, compare all seven required areas, write `12-trd-alignment.md`, classify `ALIGNED`/`MINOR_GAPS`/`MISALIGNED`/`BLOCKED`, route only aligned or minor-gap results into technical planning, and for `MISALIGNED` or `BLOCKED` do not generate execution artifacts.
-8. `Synthesize the dossier`: copy template structure, load technical/QA references, use the aligned TRD as the target-architecture baseline, use repository-first planning without a TRD, keep minor-gap plans provisional, and create execution artifacts only for a fully ready run.
+8. `Synthesize the dossier`: copy template structure, load technical/QA references, use the aligned TRD as the target-architecture baseline, use repository-first planning without a TRD, keep minor-gap plans provisional, and create both inline and sub-agent-driven launch prompts plus shared execution artifacts only for a fully ready run.
 9. `Validate`: run `validate_dossier.py`, repair mechanical errors, perform semantic self-review, and recheck every in-scope FSD, PRD, story, and TRD page version.
-10. `Publish revision`: never overwrite an existing revision; move the validated candidate into the next `vNNN`, update `index.md`, and report both dossier readiness and TRD-alignment status.
+10. `Publish revision`: never overwrite an existing revision; move the validated candidate into the next `vNNN`, update `index.md`, report both dossier readiness and TRD-alignment status, and ask the engineer to choose inline or sub-agent-driven execution only when they are ready to launch implementation.
 
 State that the director may use bounded read-only sub-agents for independent repository areas, but must merge evidence before synthesis. State that the skill must never execute validation snippets or dispatch implementation agents.
+State that `10-execution-prompt.md` asks the engineer to choose inline or sub-agent-driven execution at handoff, includes both launch-prompt paths, and does not infer a mode automatically.
 
 - [ ] **Step 5: Run all unit tests**
 
@@ -1185,6 +1216,7 @@ Report that the skill is installed as `prd-to-implementation`, that Atlassian MC
 - [ ] `SKILL.md` is at most 240 lines and routes all ordered phases.
 - [ ] FSD/PRD input routing, optional TRD input, Atlassian source boundaries, and prompt-injection defenses are explicit.
 - [ ] TRD alignment statuses, comparison areas, technical-plan routing, and execution-artifact gates are explicit.
+- [ ] Ready revisions contain both execution launch prompts, the chooser asks before implementation, and both prompts reference the same task graph and verification contract.
 - [ ] Templates cover summaries, stories, requirements, questions, QA, scripts, technical planning, readiness, memory, tasks, and agent prompts.
 - [ ] The validator rejects false-ready dossiers, missing coverage, open material questions, unknown references, and cyclic tasks.
 - [ ] The comparator reports mechanical additions, removals, modifications, moves, and source-metadata changes without making product decisions.
