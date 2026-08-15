@@ -6,9 +6,9 @@
 
 ## 1. Purpose
 
-Create a reusable, company-neutral personal Codex skill that turns a Confluence Product Requirements Document (PRD) and its child user-story pages into a versioned, repository-aware implementation dossier.
+Create a reusable, company-neutral personal Codex skill that turns a selected Confluence Functional Specification Document (FSD), its linked Product Requirements Document (PRD), and its child user-story pages into a versioned, repository-aware implementation dossier.
 
-Codex acts as the plan director. It retrieves product sources through Atlassian MCP, challenges incomplete or contradictory requirements, explores the active repository, and produces Markdown artifacts. Claude Code consumes the approved handoff in a separate execution phase.
+Codex acts as the plan director. It accepts either an FSD or PRD as the initial input. An FSD starts analysis directly. A PRD is a routing input: Codex discovers its FSDs and asks the user to select the implementation unit when several exist. It then retrieves product sources through Atlassian MCP, challenges incomplete or contradictory requirements, explores the active repository, and produces Markdown artifacts. Claude Code consumes the approved handoff in a separate execution phase.
 
 The workflow must preserve traceability from the original product source through requirements, test scenarios, technical decisions, and implementation tasks. It must distinguish sourced facts, code evidence, inferences, proposals, and unresolved questions.
 
@@ -16,13 +16,13 @@ The workflow must preserve traceability from the original product source through
 
 The skill will produce:
 
-1. A feature summary covering the goal, user and business impact, success metrics, scope, non-goals, dependencies, and risks.
-2. A summary of every child user story, including its actor, goal, value, business rules, acceptance criteria, and dependencies.
+1. A selected-FSD feature summary covering the linked PRD goal, user and business impact, success metrics, FSD scope, non-goals, dependencies, and risks.
+2. A summary of every child user story under the selected FSD, including its actor, goal, value, business rules, acceptance criteria, and dependencies.
 3. A risk-based QA plan with functional, edge, corner, failure, security, concurrency, compatibility, recovery, and operational scenarios when applicable.
 4. Markdown validation snippets with concrete inputs, actions, expected outputs, assertions, setup, and cleanup for later implementation in the repository's test framework.
 5. A repository-specific technical plan covering architecture, flows, contracts, fields, data handling, security, observability, migration, rollout, and verification.
 6. A compact memory file, atomic task graph, main-agent prompt, and bounded sub-agent prompts for Claude Code.
-7. Immutable revisions that explain additions, changes, removals, and downstream impact when the PRD or a child story changes.
+7. Immutable revisions that explain additions, changes, removals, and downstream impact when the selected FSD, linked PRD, or an in-scope child story changes.
 
 ## 3. Non-goals
 
@@ -33,7 +33,7 @@ The skill will not:
 - Treat inferred requirements as approved product decisions.
 - Silently publish comments or other writes to Confluence.
 - Copy complete Confluence pages into the repository.
-- Crawl unrelated Confluence spaces or Jira projects.
+- Merge sibling FSDs into one implementation dossier or crawl unrelated Confluence spaces and Jira projects.
 - Introduce company-specific defaults or assume that every repository uses the same technology stack.
 - Propose unrelated refactoring.
 
@@ -50,36 +50,49 @@ This approach was selected over:
 
 ### 5.1 Required inputs
 
-- A Confluence PRD URL or page ID.
+- A Confluence FSD URL/page ID or a Confluence PRD URL/page ID.
 - An authenticated Atlassian MCP connection.
 - An active local repository.
 
 ### 5.2 Optional inputs
 
-- A feature slug; otherwise the skill derives one from the PRD title.
+- An FSD feature slug; otherwise the skill derives one from the selected FSD title.
 - Repository-specific instructions supplied by the user.
 - Human-approved decisions stored in the feature input directory.
 - A requested output root; the default is `docs/features`.
 
-### 5.3 Source boundaries
+### 5.3 Input routing and source boundaries
 
-The supplied PRD is the root source. The skill retrieves:
+The FSD is the unit of implementation and revision history.
 
-- The root PRD page.
-- Direct child pages identified as user stories.
-- Deeper descendant pages or Jira items only when the PRD or an in-scope user story explicitly references them as requirement sources.
+When the supplied input is an FSD, the skill retrieves:
+
+- The selected FSD page.
+- The PRD explicitly linked from that FSD for product goal, impact, metrics, scope boundaries, and terminology.
+- Direct child pages of the FSD identified as user stories.
+- Deeper descendant pages or Jira items only when the selected FSD or an in-scope user story explicitly references them as requirement sources.
 - Attachments or embedded artifacts explicitly referenced as containing requirements, when Atlassian MCP can access them.
 
-It does not silently expand beyond that boundary. Atlassian page IDs, URLs, versions, timestamps, and content hashes are recorded. Full page copies are not stored.
+When the supplied input is a PRD, the skill first discovers FSD pages explicitly linked from or parented by that PRD:
+
+- If exactly one FSD exists, it becomes the selected implementation unit.
+- If several FSDs exist, the skill lists their page titles, IDs, URLs, and brief scope signals, then waits for the user to select one.
+- If no FSD can be identified, the skill may produce a PRD summary and a missing-implementation-unit question, but it cannot publish an execution-ready dossier.
+
+Sibling FSDs are listed as out-of-scope context and are not traversed after selection. The skill does not silently expand beyond the selected FSD boundary. Atlassian page IDs, URLs, versions, timestamps, and content hashes are recorded. Full page copies are not stored.
 
 ### 5.4 Authority precedence
 
-Product intent follows this order:
+Product authority is concern-specific:
 
-1. Current Confluence PRD and user-story content.
-2. Explicitly approved product decisions recorded in Confluence.
-3. User-approved local decisions in `inputs/approved-decisions.md`, labelled as local decisions.
-4. Director inference, labelled as inference and never treated as approved.
+1. The linked PRD is authoritative for business goal, impact, metrics, product boundaries, and shared terminology.
+2. The selected FSD is authoritative for the implementation unit's functional scope, flows, validations, integration behavior, and field rules.
+3. Child user stories are authoritative for story-level behavior and acceptance criteria within the selected FSD.
+4. Explicitly approved product decisions recorded in Confluence supplement those sources.
+5. User-approved local decisions in `inputs/approved-decisions.md` are labelled as local decisions.
+6. Director inference is labelled as inference and never treated as approved.
+
+A conflict between PRD, FSD, and user-story sources is never resolved silently. It becomes a Product Owner question with all conflicting sources cited.
 
 Technical conventions follow this order:
 
@@ -91,19 +104,21 @@ Technical conventions follow this order:
 
 ## 6. Workflow Architecture
 
-### 6.1 Stage 1: Preflight and source acquisition
+### 6.1 Stage 1: Preflight, routing, and source acquisition
 
-- Verify Atlassian MCP availability and access to the root PRD.
-- Discover the bounded child-story hierarchy and ensure required pages are readable.
+- Verify Atlassian MCP availability and classify the supplied page as FSD or PRD.
+- For FSD input, select it directly and retrieve its linked PRD.
+- For PRD input, discover its FSDs and obtain user selection when several exist.
+- Discover the selected FSD's bounded child-story hierarchy and ensure required pages are readable.
 - Capture source metadata and identify inaccessible requirement-bearing content.
 - Read applicable repository instructions.
 - Capture repository root, branch, commit SHA, and dirty working-tree status.
-- Resolve the feature slug and next unused revision number.
+- Resolve the FSD feature slug and next unused revision number.
 
 ### 6.2 Stage 2: Requirement normalization
 
 - Extract goals, impacts, metrics, actors, rules, acceptance criteria, constraints, dependencies, and non-functional requirements.
-- Preserve the parent-child relationship between the PRD and user stories.
+- Preserve the `PRD → selected FSD → user story` relationship.
 - Assign stable identifiers.
 - Separate explicit facts, inferences, proposals, and unresolved questions.
 - Detect duplicate, inconsistent, missing, and contradictory requirements.
@@ -146,7 +161,7 @@ Blocked or provisional runs may continue through repository analysis and a clear
 ## 7. Output Layout
 
 ```text
-docs/features/<feature-slug>/
+docs/features/<fsd-slug>/
 ├── index.md
 ├── inputs/
 │   └── approved-decisions.md
@@ -191,7 +206,7 @@ The `inputs` directory is human-managed. Generated revision directories are immu
 Records:
 
 - Skill version.
-- PRD and story page IDs, URLs, versions, timestamps, and hashes.
+- Selected FSD, linked PRD, and story page IDs, URLs, versions, timestamps, and hashes.
 - Repository root, branch, commit SHA, and dirty status.
 - Previous dossier revision.
 - Generation timestamp and readiness status.
@@ -200,7 +215,7 @@ Records:
 
 Contains:
 
-- Feature goal.
+- Selected FSD goal and linked PRD product goal.
 - User and business impact.
 - Success metrics, measurement source, baseline, and target when provided.
 - Scope and non-goals.
@@ -210,7 +225,7 @@ Missing metric definitions are called out rather than invented.
 
 ### 8.3 `02-user-stories.md`
 
-For every child story, records:
+For every child story under the selected FSD, records:
 
 - Actor, goal, and value.
 - Preconditions and triggers.
@@ -267,6 +282,7 @@ Records the readiness decision, open blockers, coverage results, consistency che
 Use stable identifiers:
 
 - `US-###` for user stories.
+- `FSD-###` for the selected functional specification.
 - `REQ-###` for requirements.
 - `AC-###` for acceptance criteria.
 - `TEST-###` for QA scenarios.
@@ -275,13 +291,14 @@ Use stable identifiers:
 
 Relationships are explicit:
 
-- A user story links to its requirements and acceptance criteria.
+- The selected FSD links to its PRD context and child user stories.
+- A user story links to its selected FSD, requirements, and acceptance criteria.
 - A requirement links to an authoritative source.
 - A test links to requirements and acceptance criteria.
 - A technical decision links to the requirements and code evidence that motivate it.
 - A task links to requirements, decisions, tests, dependencies, and verification steps.
 
-On the first revision, IDs are assigned in source order within each entity type. On later revisions, the workflow first matches entities by Atlassian page ID plus their explicit source anchor, such as a story ID, heading, acceptance-criterion list item, or stable Jira key. If an anchor changed, it uses the previous normalized meaning and surrounding source context to propose a match. Ambiguous matches are recorded for human review rather than silently reusing an ID.
+On the first revision, IDs are assigned in source order within each entity type. The selected FSD is `FSD-001` within its dossier. On later revisions, the workflow first matches entities by Atlassian page ID plus their explicit source anchor, such as an FSD page, story ID, heading, acceptance-criterion list item, or stable Jira key. If an anchor changed, it uses the previous normalized meaning and surrounding source context to propose a match. Ambiguous matches are recorded for human review rather than silently reusing an ID.
 
 Confirmed unchanged identifiers remain stable across revisions. Removed identifiers are retired and never reassigned. Source citations use Confluence page references. Code evidence uses paths and symbols plus the inspected commit SHA; line numbers may be included as supplemental context but are not the stable identifier.
 
@@ -439,7 +456,7 @@ An unknown technology does not block the workflow. The director derives its conv
 
 ## 15. Revision and Change-Impact Model
 
-Each revision records the skill version, source fingerprints, repository state, previous revision, timestamp, and readiness status.
+Each revision records the skill version, selected FSD fingerprint, linked PRD fingerprint, in-scope story fingerprints, repository state, previous revision, timestamp, and readiness status.
 
 On rerun, the skill compares normalized requirements and classifies changes as:
 
@@ -450,7 +467,7 @@ On rerun, the skill compares normalized requirements and classifies changes as:
 - Clarification without semantic change.
 - Source-only metadata change.
 
-It then traverses the traceability relationships to identify affected acceptance criteria, tests, contracts, decisions, and tasks. The new revision explains what became stale and why. `index.md` identifies the latest revision and summarizes the delta from the previous revision.
+It then traverses the traceability relationships to identify affected acceptance criteria, tests, contracts, decisions, and tasks. A linked PRD change invalidates only the selected FSD items that depend on the changed product context; sibling FSD dossiers are independent. The new revision explains what became stale and why. `index.md` identifies the latest revision and summarizes the delta from the previous revision.
 
 Revision statuses are:
 
@@ -465,6 +482,7 @@ Only a `READY_FOR_EXECUTION` revision contains memory, tasks, and agent executio
 A revision is ready only when:
 
 - Every requirement has an authoritative source.
+- One FSD is selected as the implementation unit and its linked PRD is identified.
 - Every user story has an explicit goal and acceptance coverage.
 - No contradiction or material ambiguity is hidden as an assumption.
 - Requirement-to-test coverage is complete.
@@ -480,6 +498,9 @@ A revision is ready only when:
 ## 17. Error Handling and Safety
 
 - Missing Atlassian MCP access stops the run with recovery instructions.
+- A PRD with multiple FSDs pauses at routing until the user selects one.
+- A PRD with no identifiable FSD cannot become execution-ready.
+- An FSD without an identifiable linked PRD becomes provisional or blocked depending on whether the missing product context affects scope, metrics, or acceptance.
 - Unreadable required pages stop the run.
 - Inaccessible attachments or embedded artifacts become blockers when they may contain requirements.
 - Atlassian pagination, transient failures, and rate limits use bounded retries; exhausted retries produce a blocked report.
@@ -527,13 +548,16 @@ The canonical package can be maintained in source control and installed as a per
 
 Deterministic synthetic fixtures cover:
 
-- A complete PRD producing a ready dossier.
+- Direct FSD input with a linked PRD and child stories producing a ready dossier.
+- PRD input with one FSD routing automatically.
+- PRD input with multiple FSDs requiring user selection.
+- PRD input with no FSD producing a non-ready result.
 - Missing and contradictory requirements producing a blocked dossier.
-- A changed PRD preserving stable IDs and invalidating affected artifacts.
+- A changed FSD or linked PRD preserving stable IDs and invalidating only affected artifacts.
 - Go and Python repository examples using PostgreSQL, Redis, and RabbitMQ.
 - Inaccessible child pages and requirement-bearing attachments.
 - Invalid traceability, missing files, cyclic tasks, incomplete fields, and a false-ready state.
-- Prompt-injection text embedded in a synthetic PRD.
+- Prompt-injection text embedded in synthetic PRD and FSD content.
 
 Mechanical validators check:
 
@@ -549,9 +573,10 @@ An optional integration smoke test may use a dedicated non-production Confluence
 
 ## 20. Success Criteria
 
-The design is successful when an engineer can invoke the skill in an arbitrary repository with a Confluence PRD link and receive a dossier that:
+The design is successful when an engineer can invoke the skill in an arbitrary repository with a Confluence FSD or PRD link and receive or select one FSD-scoped dossier that:
 
-- Accurately represents the PRD and every in-scope child story.
+- Accurately represents the selected FSD, its relevant PRD context, and every in-scope child story.
+- Keeps sibling FSDs independently implementable by different engineers and timelines.
 - Makes missing and conflicting product decisions visible before implementation.
 - Grounds technical proposals in current repository evidence.
 - Provides actionable, risk-based QA coverage and concrete validation examples.
