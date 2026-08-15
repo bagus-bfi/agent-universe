@@ -79,6 +79,22 @@ REFERENCE_MARKERS = {
     ),
 }
 
+TECH_MARKERS = {
+    "golang.md": ("context", "goroutine", "race", "error", "go test"),
+    "python.md": ("async", "typing", "validation", "pytest", "dependency"),
+    "postgresql.md": ("constraint", "migration", "index", "lock", "isolation", "rollback"),
+    "redis.md": ("key", "TTL", "invalidation", "eviction", "atomic", "stampede"),
+    "rabbitmq.md": (
+        "exchange",
+        "queue",
+        "acknowledgement",
+        "retry",
+        "dead-letter",
+        "idempotency",
+        "ordering",
+    ),
+}
+
 
 class PackageContractTests(unittest.TestCase):
     def test_skill_frontmatter_and_core_boundaries(self):
@@ -105,6 +121,13 @@ class PackageContractTests(unittest.TestCase):
     def test_reference_guides_contain_required_contracts(self):
         for name, markers in REFERENCE_MARKERS.items():
             text = (ROOT / "references" / name).read_text(encoding="utf-8")
+            for marker in markers:
+                self.assertIn(marker, text, f"{name} lacks {marker}")
+
+    def test_technology_guides_are_generic_and_complete(self):
+        for name, markers in TECH_MARKERS.items():
+            text = (ROOT / "references" / "technologies" / name).read_text(encoding="utf-8")
+            self.assertNotIn("BFI", text)
             for marker in markers:
                 self.assertIn(marker, text, f"{name} lacks {marker}")
 
