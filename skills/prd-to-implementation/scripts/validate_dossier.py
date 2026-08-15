@@ -101,6 +101,15 @@ def validate_dossier(revision: Path) -> list[Issue]:
     is_ready = readiness == "READY_FOR_EXECUTION"
     task_paths = sorted((revision / "tasks").glob("TASK-*.md")) if (revision / "tasks").is_dir() else []
     if is_ready:
+        legacy_task_index = revision / "tasks" / "index.md"
+        if legacy_task_index.is_file():
+            issues.append(
+                _issue(
+                    "UNEXPECTED_TASK_INDEX_PATH",
+                    legacy_task_index,
+                    "the canonical task index must be at the revision root as tasks-index.md",
+                )
+            )
         for relative_path in sorted(READY_FILES):
             if not (revision / relative_path).is_file():
                 issues.append(_issue("MISSING_READY_ARTIFACT", revision / relative_path, "required execution artifact is missing"))

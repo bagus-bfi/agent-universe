@@ -33,6 +33,14 @@ class ValidateDossierTests(unittest.TestCase):
             (revision / "tasks-index.md").rename(revision / "tasks" / "index.md")
             self.assertIn("MISSING_READY_ARTIFACT", self.codes(revision))
 
+    def test_ready_revision_rejects_legacy_nested_task_index_alongside_root_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            (revision / "tasks" / "index.md").write_text(
+                "# Legacy Task Index\n", encoding="utf-8"
+            )
+            self.assertIn("UNEXPECTED_TASK_INDEX_PATH", self.codes(revision))
+
     def test_ready_revision_requires_selected_fsd(self):
         with tempfile.TemporaryDirectory() as directory:
             revision = build_dossier(Path(directory))
