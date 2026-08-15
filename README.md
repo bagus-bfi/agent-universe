@@ -4,16 +4,16 @@ A source-controlled collection of reusable agent skills for Codex and Claude Cod
 
 ## Repository status
 
-The first skill, `prd-to-implementation`, is currently specified and planned but not yet implemented. Its source package will live at:
+The first reusable skill is `prd-to-implementation`:
 
 ```text
 skills/prd-to-implementation/
 └── SKILL.md
 ```
 
-Installation commands below become usable after that directory has been implemented.
+The workflow is FSD-centered: provide an FSD link for direct analysis, or a PRD link to discover its FSDs. A PRD with one FSD is selected automatically; a PRD with multiple FSDs pauses so you can choose the implementation unit. A PRD with no FSD cannot produce an execution-ready handoff.
 
-The workflow is FSD-centered: provide an FSD link for direct analysis, or provide a PRD link to discover its FSDs. A PRD with one FSD is selected automatically; a PRD with multiple FSDs pauses so you can choose the implementation unit. A PRD with no FSD cannot produce an execution-ready handoff.
+For implementation planning, an FSD or PRD is required. You may also provide an optional TRD Architecture link. TRD-only input is an architecture-review out-of-scope case: provide the related FSD or PRD instead.
 
 ## Clone the collection
 
@@ -47,6 +47,7 @@ Codex detects skill changes automatically. If it does not appear, restart Codex.
 
 ```text
 $prd-to-implementation analyze this Confluence FSD or PRD: <FSD_OR_PRD_URL>
+Optional TRD Architecture: <TRD_URL>
 ```
 
 ### Project installation
@@ -86,6 +87,7 @@ Invoke the skill explicitly in Claude Code:
 
 ```text
 /prd-to-implementation analyze this Confluence FSD or PRD: <FSD_OR_PRD_URL>
+Optional TRD Architecture: <TRD_URL>
 ```
 
 Claude Code can also invoke it automatically when the request matches the skill description. If the top-level skills directory was created after Claude Code started and the skill does not appear, restart Claude Code.
@@ -105,7 +107,9 @@ See the [official Claude Code skill documentation](https://code.claude.com/docs/
 
 ## Runtime prerequisite
 
-`prd-to-implementation` requires an authenticated Atlassian MCP connection that can read the selected FSD, its linked PRD context, and child user-story pages. Confirm that Atlassian tools are available in the chosen agent before invoking the skill.
+Run `prd-to-implementation` with the intended repository active. It requires an authenticated Atlassian MCP connection that can read the selected FSD, linked PRD context, child user-story pages, and any optional TRD Architecture. Confirm that Atlassian tools are available in the chosen agent before invoking the skill.
+
+When a TRD is supplied, the skill compares it against the product requirements and the active repository. An aligned TRD drives the target architecture in the technical plan. A TRD with minor gaps produces provisional planning that identifies the approvals needed. A misaligned or blocked TRD produces `12-trd-alignment.md` and questions without execution artifacts; it is not used as design authority.
 
 ## Updating installed skills
 
