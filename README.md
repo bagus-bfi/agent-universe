@@ -13,6 +13,8 @@ skills/prd-to-implementation/
 
 Installation commands below become usable after that directory has been implemented.
 
+The workflow is FSD-centered: provide an FSD link for direct analysis, or provide a PRD link to discover its FSDs. A PRD with one FSD is selected automatically; a PRD with multiple FSDs pauses so you can choose the implementation unit. A PRD with no FSD cannot produce an execution-ready handoff.
+
 ## Clone the collection
 
 ```bash
@@ -44,7 +46,7 @@ test -f "$HOME/.agents/skills/prd-to-implementation/SKILL.md"
 Codex detects skill changes automatically. If it does not appear, restart Codex. In Codex CLI or the IDE extension, run `/skills` or mention it explicitly:
 
 ```text
-$prd-to-implementation analyze this Confluence PRD: <PRD_URL>
+$prd-to-implementation analyze this Confluence FSD or PRD: <FSD_OR_PRD_URL>
 ```
 
 ### Project installation
@@ -83,7 +85,7 @@ test -f "$HOME/.claude/skills/prd-to-implementation/SKILL.md"
 Invoke the skill explicitly in Claude Code:
 
 ```text
-/prd-to-implementation analyze this Confluence PRD: <PRD_URL>
+/prd-to-implementation analyze this Confluence FSD or PRD: <FSD_OR_PRD_URL>
 ```
 
 Claude Code can also invoke it automatically when the request matches the skill description. If the top-level skills directory was created after Claude Code started and the skill does not appear, restart Claude Code.
@@ -103,7 +105,7 @@ See the [official Claude Code skill documentation](https://code.claude.com/docs/
 
 ## Runtime prerequisite
 
-`prd-to-implementation` requires an authenticated Atlassian MCP connection that can read the root Confluence PRD and its child user-story pages. Confirm that Atlassian tools are available in the chosen agent before invoking the skill.
+`prd-to-implementation` requires an authenticated Atlassian MCP connection that can read the selected FSD, its linked PRD context, and child user-story pages. Confirm that Atlassian tools are available in the chosen agent before invoking the skill.
 
 ## Updating installed skills
 
