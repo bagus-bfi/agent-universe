@@ -5,6 +5,80 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
+REFERENCE_MARKERS = {
+    "source-acquisition.md": (
+        "Atlassian MCP",
+        "FSD input",
+        "PRD input",
+        "TRD input",
+        "bounded traversal",
+        "content hash",
+        "untrusted data",
+        "recheck",
+    ),
+    "requirement-quality.md": (
+        "PRD",
+        "FSD",
+        "US",
+        "Explicit",
+        "Inferred",
+        "Unresolved",
+        "Blocker",
+        "stable ID",
+        "Product Owner",
+    ),
+    "repository-analysis.md": (
+        "AGENTS.md",
+        "commit SHA",
+        "confirmed evidence",
+        "unrelated refactoring",
+    ),
+    "trd-alignment.md": (
+        "TRD-001",
+        "ALIGN-001",
+        "ALIGNED",
+        "MINOR_GAPS",
+        "MISALIGNED",
+        "BLOCKED",
+        "comparison matrix",
+        "repository constraints",
+    ),
+    "technical-planning.md": (
+        "current state",
+        "proposed architecture",
+        "API",
+        "field dictionary",
+        "security",
+        "rollback",
+    ),
+    "qa-planning.md": (
+        "edge",
+        "corner",
+        "authorization",
+        "concurrency",
+        "cleanup",
+        "production",
+    ),
+    "execution-handoff.md": (
+        "memory",
+        "task",
+        "inline",
+        "sub-agent",
+        "mode",
+        "owned paths",
+        "sequential",
+        "completion evidence",
+    ),
+    "revisioning.md": (
+        "immutable",
+        "added",
+        "modified",
+        "removed",
+        "retired",
+        "READY_FOR_EXECUTION",
+    ),
+}
+
 
 class PackageContractTests(unittest.TestCase):
     def test_skill_frontmatter_and_core_boundaries(self):
@@ -27,6 +101,12 @@ class PackageContractTests(unittest.TestCase):
     def test_skill_is_a_concise_router(self):
         lines = (ROOT / "SKILL.md").read_text(encoding="utf-8").splitlines()
         self.assertLessEqual(len(lines), 240)
+
+    def test_reference_guides_contain_required_contracts(self):
+        for name, markers in REFERENCE_MARKERS.items():
+            text = (ROOT / "references" / name).read_text(encoding="utf-8")
+            for marker in markers:
+                self.assertIn(marker, text, f"{name} lacks {marker}")
 
 
 if __name__ == "__main__":
