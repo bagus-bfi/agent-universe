@@ -39,6 +39,41 @@ class TemplateTests(unittest.TestCase):
         text = "\n".join(path.read_text(encoding="utf-8") for path in TEMPLATES.rglob("*.md"))
         self.assertNotIn("BFI", text)
 
+    def test_launch_prompts_repeat_shared_reading_order_and_rules(self):
+        inline = (TEMPLATES / "execution" / "inline-prompt.md").read_text(encoding="utf-8")
+        subagent = (TEMPLATES / "execution" / "subagent-driven-prompt.md").read_text(encoding="utf-8")
+        shared_markers = (
+            "Read `09-memory.md`, `tasks-index.md`, every referenced `task.md`, `08-technical-plan.md`, `06-test-plan.md`, and `11-readiness-report.md` before changing code.",
+            "Revalidate the commit SHA and source revision.",
+            "Preserve unrelated changes.",
+            "Execute one task boundary at a time.",
+            "Stop on a plan or repository contradiction and report it.",
+            "Run repository verification after implementation.",
+            "Report changed paths, commands run, concrete evidence, remaining risks, and any follow-up questions.",
+        )
+        for marker in shared_markers:
+            self.assertIn(marker, inline, f"inline prompt lacks shared marker: {marker}")
+            self.assertIn(marker, subagent, f"sub-agent prompt lacks shared marker: {marker}")
+
+    def test_trd_alignment_template_has_traceable_evidence_contract(self):
+        text = (TEMPLATES / "12-trd-alignment.md").read_text(encoding="utf-8")
+        for marker in (
+            "Result",
+            "Impact",
+            "Source references",
+            "Recommendation",
+            "## TRD-001:",
+            "**Source anchor:**",
+            "**Linked IDs:**",
+            "## ALIGN-001:",
+            "**Finding status:**",
+            "**Finding type:**",
+            "## Repository conflicts",
+            "## Inaccessible evidence",
+            "## Assumptions",
+        ):
+            self.assertIn(marker, text, f"12-trd-alignment.md lacks {marker}")
+
 
 if __name__ == "__main__":
     unittest.main()

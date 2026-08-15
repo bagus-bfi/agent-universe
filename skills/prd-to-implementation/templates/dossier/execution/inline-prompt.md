@@ -2,8 +2,18 @@
 
 Use the shared task graph and execute tasks sequentially in the current Claude Code session.
 
-## Required reading and rules
+## Required reading and common rules
 
-Follow the same required reading order and rules in `../10-execution-prompt.md`: revalidate the commit SHA, preserve unrelated changes, execute one task boundary at a time, stop on contradiction, run repository verification, and report evidence.
+Read `09-memory.md`, `tasks-index.md`, every referenced `task.md`, `08-technical-plan.md`, `06-test-plan.md`, and `11-readiness-report.md` before changing code.
+
+- Revalidate the commit SHA and source revision.
+- Preserve unrelated changes.
+- Execute one task boundary at a time.
+- Stop on a plan or repository contradiction and report it.
+- Run repository verification after implementation.
+- Do not execute validation snippets without confirming their safety.
+- Report changed paths, commands run, concrete evidence, remaining risks, and any follow-up questions.
+
+## Inline orchestration
 
 Do not delegate tasks to other agents. Keep implementation, review, and verification in this session.
