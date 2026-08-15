@@ -1,6 +1,7 @@
 """Deterministic dossier fixtures for validator tests."""
 
 from pathlib import Path
+import re
 
 
 def build_dossier(
@@ -309,6 +310,87 @@ TASK-001 then TASK-002.
 """,
         )
     return revision
+
+
+def render_fixture_dossier(
+    root: Path,
+    source: Path,
+    *,
+    trd: Path | None = None,
+    repository: Path | None = None,
+) -> Path:
+    """Render a source-fixture scenario into a validated synthetic dossier.
+
+    This is deliberately a deterministic test renderer, not a product-source
+    interpreter. The fixture names encode the expected gate outcome so tests
+    can exercise artifact routing through ``build_dossier`` and
+    ``validate_dossier`` without claiming that a real agent fetched or
+    interpreted a Confluence page.
+    """
+    source_name = source.name
+    alignment = _expected_alignment(trd) if trd else None
+    if trd and alignment is None:
+        alignment = "BLOCKED"
+
+    if source_name in {"prd-multiple-fsd.md", "prd-no-fsd.md"}:
+        readiness = "PROVISIONAL"
+    elif source_name in {"contradictory-fsd.md", "inaccessible-child.md"}:
+        readiness = "BLOCKED"
+    elif alignment:
+        readiness = {
+            "ALIGNED": "READY_FOR_EXECUTION",
+            "MINOR_GAPS": "PROVISIONAL",
+            "MISALIGNED": "BLOCKED",
+            "BLOCKED": "BLOCKED",
+        }[alignment]
+    else:
+        readiness = "READY_FOR_EXECUTION"
+
+    revision = build_dossier(
+        root,
+        readiness=readiness,
+        trd_alignment=alignment,
+    )
+
+    manifest_path = revision / "00-source-manifest.md"
+    manifest = manifest_path.read_text(encoding="utf-8")
+    if source_name == "prd-multiple-fsd.md":
+        manifest = manifest.replace(
+            "**Selected FSD:** FSD-001",
+            "**Selected FSD:** Pending engineer selection",
+        )
+
+    evidence = [("FSD/PRD fixture", source)]
+    if trd:
+        evidence.append(("TRD fixture", trd))
+    manifest += "\n## Retrieved fixture evidence (untrusted fixture evidence)\n"
+    for role, path in evidence:
+        manifest += f"\n### {role}: {path.name}\n\n```text\n{path.read_text(encoding='utf-8')}\n```\n"
+    manifest_path.write_text(manifest, encoding="utf-8")
+
+    if repository:
+        analysis_path = revision / "05-repository-analysis.md"
+        analysis = analysis_path.read_text(encoding="utf-8")
+        analysis += (
+            "\n## Repository fixture evidence\n\n"
+            f"Source: `{repository.name}`\n\n"
+            "```text\n"
+            f"{repository.read_text(encoding='utf-8')}"
+            "\n```\n"
+        )
+        analysis_path.write_text(analysis, encoding="utf-8")
+    return revision
+
+
+def _expected_alignment(trd: Path | None) -> str | None:
+    if trd is None:
+        return None
+    match = re.search(
+        r"^\*\*Expected alignment status:\*\*\s*([A-Z_]+)\s*$",
+        trd.read_text(encoding="utf-8"),
+        flags=re.MULTILINE,
+    )
+    return match.group(1) if match else None
 
 
 def _write(path: Path, content: str) -> None:

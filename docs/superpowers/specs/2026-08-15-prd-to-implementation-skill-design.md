@@ -205,6 +205,7 @@ docs/features/<fsd-slug>/
     │   ├── 06-test-plan.md
     │   ├── 07-validation-scripts.md
     │   ├── 08-technical-plan.md
+    │   ├── tasks-index.md
     │   ├── 11-readiness-report.md
     │   └── 12-trd-alignment.md              # Only when a TRD is supplied
     └── v002/
