@@ -99,6 +99,67 @@ class ValidateDossierTests(unittest.TestCase):
             report.write_text(text, encoding="utf-8")
             self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
 
+    def test_trd_report_rejects_noncanonical_entity_headings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            text = report.read_text(encoding="utf-8")
+            text = text.replace("## TRD-001:", "## TRD-not-stable:")
+            text = text.replace("## ALIGN-001:", "## ALIGN-not-stable:")
+            report.write_text(text, encoding="utf-8")
+            self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
+
+    def test_trd_report_requires_matrix_finding_ids_to_resolve(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            text = report.read_text(encoding="utf-8")
+            text = text.replace("| ALIGN-001 |", "| unresolved-finding |")
+            report.write_text(text, encoding="utf-8")
+            self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
+
+    def test_trd_report_requires_bidirectional_trd_finding_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            text = report.read_text(encoding="utf-8")
+            text = text.replace("**Linked IDs:** ALIGN-001, FSD-001, REQ-001", "**Linked IDs:** FSD-001, REQ-001")
+            report.write_text(text, encoding="utf-8")
+            self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
+
+    def test_trd_report_requires_finding_to_link_back_to_matrix_trd(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            text = report.read_text(encoding="utf-8")
+            text = text.replace("**Linked IDs:** TRD-001, FSD-001", "**Linked IDs:** FSD-001")
+            report.write_text(text, encoding="utf-8")
+            self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
+
+    def test_trd_report_rejects_placeholder_and_non_citation_source_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            text = report.read_text(encoding="utf-8")
+            text = text.replace(
+                "https://example.atlassian.net/wiki/spaces/PRODUCT/pages/101#",
+                "product-source-",
+            )
+            text = text.replace(
+                "**Source:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201",
+                "**Source:** {{TRD_SOURCE}}",
+            )
+            text = text.replace(
+                "**Source anchor:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201#application-architecture",
+                "**Source anchor:** Application architecture",
+            )
+            text = text.replace(
+                "**Source references:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201#application-architecture",
+                "**Source references:** architecture document",
+            )
+            report.write_text(text, encoding="utf-8")
+            self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
+
     def test_minor_trd_gap_cannot_be_ready(self):
         with tempfile.TemporaryDirectory() as directory:
             revision = build_dossier(Path(directory), trd_alignment="MINOR_GAPS")
@@ -161,6 +222,9 @@ class ValidateDossierTests(unittest.TestCase):
             "nested/execution-memory.md",
             "nested/TASK-001-implementation.md",
             "nested/agent-prompt.md",
+            "execution/worker.md",
+            "tasks/worker.md",
+            "agents/subagents/worker.md",
         )
         with tempfile.TemporaryDirectory() as directory:
             for readiness in ("PROVISIONAL", "BLOCKED"):

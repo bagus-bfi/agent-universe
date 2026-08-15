@@ -21,9 +21,9 @@
 
 **Statement:** {{TRD_ARCHITECTURE_STATEMENT}}
 **Source page:** {{TRD_SOURCE}}
-**Source anchor:** {{TRD_SOURCE_ANCHOR}}
+**Source anchor:** {{TRD_SOURCE_URL_WITH_SECTION_FRAGMENT}}
 **Evidence status:** Explicit | Inferred | Unresolved
-**Linked IDs:** {{FSD_IDS}}, {{PRD_IDS}}, {{REQ_IDS}}, {{US_IDS}}, {{AC_IDS}}, {{DEC_IDS}}, {{TEST_IDS}}, {{TASK_IDS}}
+**Linked IDs:** {{ALIGN_IDS}}, {{FSD_IDS}}, {{PRD_IDS}}, {{REQ_IDS}}, {{US_IDS}}, {{AC_IDS}}, {{DEC_IDS}}, {{TEST_IDS}}, {{TASK_IDS}}
 **Repository impact:** {{TRD_REPOSITORY_IMPACT}}
 
 ## ALIGN-001: {{ALIGNMENT_FINDING_TITLE}}

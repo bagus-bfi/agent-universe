@@ -18,8 +18,8 @@ REQUIRED = {
     "08-technical-plan.md": ("# Technical Plan", "## Current state", "## Proposed architecture", "## API and event contracts", "## Field dictionary", "## Security", "### DEC-001:"),
     "09-memory.md": ("# Execution Memory", "## Confirmed context", "## Approved decisions", "## Non-goals"),
     "10-execution-prompt.md": ("# Claude Code Execution Prompt", "Which execution mode do you want", "inline", "sub-agent-driven", "## Required reading", "## Execution rules", "## Completion report"),
-    "inline-prompt.md": ("# Inline Execution Prompt", "shared task graph", "sequential", "verification"),
-    "subagent-driven-prompt.md": ("# Sub-agent-Driven Execution Prompt", "dependency-safe", "file ownership", "sequential fallback", "final verification"),
+    "execution/inline-prompt.md": ("# Inline Execution Prompt", "shared task graph", "sequential", "verification"),
+    "execution/subagent-driven-prompt.md": ("# Sub-agent-Driven Execution Prompt", "dependency-safe", "file ownership", "sequential fallback", "final verification"),
     "11-readiness-report.md": ("# Readiness Report", "**Readiness:**", "**Validator result:**", "## Coverage"),
     "12-trd-alignment.md": ("# TRD Alignment", "**Alignment status:**", "## Comparison matrix", "## Material conflicts", "## Recommendations"),
     "task.md": ("# TASK-001:", "**Requirements:**", "**Dependencies:**", "**Verification:**", "**Escalate when:**"),
@@ -54,6 +54,12 @@ class TemplateTests(unittest.TestCase):
         for marker in shared_markers:
             self.assertIn(marker, inline, f"inline prompt lacks shared marker: {marker}")
             self.assertIn(marker, subagent, f"sub-agent prompt lacks shared marker: {marker}")
+
+    def test_launch_prompts_exist_only_at_canonical_nested_paths(self):
+        self.assertFalse((TEMPLATES / "inline-prompt.md").exists())
+        self.assertFalse((TEMPLATES / "subagent-driven-prompt.md").exists())
+        self.assertTrue((TEMPLATES / "execution" / "inline-prompt.md").is_file())
+        self.assertTrue((TEMPLATES / "execution" / "subagent-driven-prompt.md").is_file())
 
     def test_trd_alignment_template_has_traceable_evidence_contract(self):
         text = (TEMPLATES / "12-trd-alignment.md").read_text(encoding="utf-8")

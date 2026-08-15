@@ -213,8 +213,8 @@ No migration; deploy gradually and rollback the release.
 ## TRD-001: Application architecture
 
 **Source:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201
-**Source anchor:** Application architecture
-**Linked IDs:** FSD-001, REQ-001
+**Source anchor:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201#application-architecture
+**Linked IDs:** ALIGN-001, FSD-001, REQ-001
 
 ## ALIGN-001: Architecture comparison
 

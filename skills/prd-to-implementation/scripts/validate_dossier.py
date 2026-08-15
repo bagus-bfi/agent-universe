@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
+import re
+from urllib.parse import urlparse
 
 from dossier_common import Entity, extract_ids, parse_field, split_entity_sections
 
@@ -196,14 +198,19 @@ def _issue(code: str, path: Path, message: str) -> Issue:
 
 
 def _has_execution_artifacts(revision: Path, task_paths: list[Path]) -> bool:
-    return bool(task_paths) or any(_is_execution_artifact(path) for path in revision.rglob("*.md"))
+    return bool(task_paths) or any(_is_execution_artifact(path, revision) for path in revision.rglob("*.md"))
 
 
-def _is_execution_artifact(path: Path) -> bool:
+def _is_execution_artifact(path: Path, revision: Path) -> bool:
+    relative_parts = tuple(part.casefold() for part in path.relative_to(revision).parts)
+    in_execution_directory = bool(relative_parts) and relative_parts[0] in {"execution", "tasks"}
+    in_subagent_directory = relative_parts[:2] == ("agents", "subagents")
     filename = path.name.casefold()
     stem = path.stem.casefold()
     return (
-        filename in EXECUTION_ARTIFACT_FILENAMES
+        in_execution_directory
+        or in_subagent_directory
+        or filename in EXECUTION_ARTIFACT_FILENAMES
         or "memory" in stem
         or "prompt" in stem
         or stem == "task"
@@ -238,7 +245,7 @@ def _trd_alignment_report_issues(path: Path, manifest_status: str) -> list[Issue
                 "TRD alignment report status must match the source manifest",
             )
         )
-    if not _has_complete_trd_evidence(report):
+    if not _has_complete_trd_evidence(path, report):
         issues.append(
             _issue(
                 "INCOMPLETE_TRD_ALIGNMENT_REPORT",
@@ -249,7 +256,7 @@ def _trd_alignment_report_issues(path: Path, manifest_status: str) -> list[Issue
     return issues
 
 
-def _has_complete_trd_evidence(report: str) -> bool:
+def _has_complete_trd_evidence(path: Path, report: str) -> bool:
     headings = {line[3:].strip().casefold() for line in report.splitlines() if line.startswith("## ")}
     if not TRD_REPORT_SECTIONS.issubset(headings):
         return False
@@ -260,25 +267,69 @@ def _has_complete_trd_evidence(report: str) -> bool:
     header, *data_rows = rows
     if len(header) < 9:
         return False
+    columns = {name.casefold(): index for index, name in enumerate(header)}
+    required_columns = {"area", "trd evidence", "source references", "finding ids"}
+    if not required_columns.issubset(columns):
+        return False
     rows_by_area = {row[0].casefold(): row for row in data_rows if len(row) >= 9}
     if not TRD_COMPARISON_AREAS.issubset(rows_by_area):
         return False
     if any(
-        not rows_by_area[area][6].strip() or not rows_by_area[area][8].strip()
+        not _has_citation(rows_by_area[area][columns["source references"]])
         for area in TRD_COMPARISON_AREAS
     ):
         return False
 
-    trd_sections = _stable_sections(report, "TRD")
-    align_sections = _stable_sections(report, "ALIGN")
-    return bool(trd_sections) and bool(align_sections) and all(
-        (parse_field(section, "Source") or parse_field(section, "Source page"))
-        and parse_field(section, "Source anchor")
-        for section in trd_sections
-    ) and all(
-        parse_field(section, "Source references") and parse_field(section, "Linked IDs")
-        for section in align_sections
-    )
+    entities = split_entity_sections(path)
+    trd_entities = {entity.entity_id: entity for entity in entities if entity.entity_id.startswith("TRD-")}
+    align_entities = {entity.entity_id: entity for entity in entities if entity.entity_id.startswith("ALIGN-")}
+    if not trd_entities or not align_entities:
+        return False
+
+    if any(
+        not _has_citation(parse_field(entity.body, "Source") or parse_field(entity.body, "Source page") or "")
+        or not _has_citation(parse_field(entity.body, "Source anchor") or "", require_fragment=True)
+        for entity in trd_entities.values()
+    ):
+        return False
+    if any(
+        not _has_citation(parse_field(entity.body, "Source references") or "")
+        or not parse_field(entity.body, "Linked IDs")
+        for entity in align_entities.values()
+    ):
+        return False
+
+    for area in TRD_COMPARISON_AREAS:
+        row = rows_by_area[area]
+        trd_ids = {entity_id for entity_id in extract_ids(row[columns["trd evidence"]]) if entity_id.startswith("TRD-")}
+        finding_ids = _canonical_id_list(row[columns["finding ids"]], "ALIGN")
+        if not trd_ids or not trd_ids.issubset(trd_entities) or not finding_ids or not finding_ids.issubset(align_entities):
+            return False
+        for trd_id in trd_ids:
+            trd_links = extract_ids(parse_field(trd_entities[trd_id].body, "Linked IDs") or "")
+            for finding_id in finding_ids:
+                finding_links = extract_ids(parse_field(align_entities[finding_id].body, "Linked IDs") or "")
+                if finding_id not in trd_links or trd_id not in finding_links:
+                    return False
+    return True
+
+
+def _canonical_id_list(value: str, prefix: str) -> set[str]:
+    tokens = [token.strip() for token in re.split(r"[,;]", value) if token.strip()]
+    pattern = re.compile(rf"{re.escape(prefix)}-\d{{3}}")
+    if not tokens or any(pattern.fullmatch(token) is None for token in tokens):
+        return set()
+    return set(tokens)
+
+
+def _has_citation(value: str, *, require_fragment: bool = False) -> bool:
+    if not value.strip() or "{{" in value or "}}" in value:
+        return False
+    for candidate in re.findall(r"https?://[^\s)>\]]+", value):
+        parsed = urlparse(candidate.rstrip(".,;"))
+        if parsed.scheme in {"http", "https"} and parsed.netloc and (not require_fragment or parsed.fragment):
+            return True
+    return False
 
 
 def _markdown_table_rows(text: str, section_title: str) -> list[list[str]]:
@@ -303,16 +354,6 @@ def _section_body(text: str, section_title: str) -> str:
         return ""
     end = next((index for index in range(start, len(lines)) if lines[index].startswith("## ")), len(lines))
     return "\n".join(lines[start:end])
-
-
-def _stable_sections(text: str, prefix: str) -> list[str]:
-    lines = text.splitlines()
-    sections: list[str] = []
-    for index, line in enumerate(lines):
-        if line.startswith(f"## {prefix}-"):
-            end = next((candidate for candidate in range(index + 1, len(lines)) if lines[candidate].startswith("## ")), len(lines))
-            sections.append("\n".join(lines[index + 1 : end]))
-    return sections
 
 
 def _collect_entities(revision: Path, task_paths: list[Path]) -> list[Entity]:
