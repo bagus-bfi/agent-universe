@@ -48,6 +48,62 @@ class ValidateDossierTests(unittest.TestCase):
             path.write_text(path.read_text().replace("## FSD-001:", "## Removed-FSD-001:"), encoding="utf-8")
             self.assertIn("MISSING_SELECTED_FSD", self.codes(revision))
 
+    def test_ready_revision_rejects_pending_fsd_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            manifest = revision / "00-source-manifest.md"
+            manifest.write_text(
+                manifest.read_text(encoding="utf-8").replace(
+                    "**Selected FSD:** FSD-001",
+                    "**Selected FSD:** Pending engineer selection",
+                ),
+                encoding="utf-8",
+            )
+            self.assertIn("MISSING_SELECTED_FSD", self.codes(revision))
+
+    def test_ready_revision_selected_fsd_must_resolve_to_its_definition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            manifest = revision / "00-source-manifest.md"
+            manifest.write_text(
+                manifest.read_text(encoding="utf-8").replace(
+                    "**Selected FSD:** FSD-001", "**Selected FSD:** FSD-002"
+                ),
+                encoding="utf-8",
+            )
+            self.assertIn("MISSING_SELECTED_FSD", self.codes(revision))
+
+    def test_ready_revision_accepts_any_concrete_selected_fsd_that_resolves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            manifest = revision / "00-source-manifest.md"
+            manifest.write_text(
+                manifest.read_text(encoding="utf-8").replace(
+                    "**Selected FSD:** FSD-001", "**Selected FSD:** FSD-002"
+                ),
+                encoding="utf-8",
+            )
+            summary = revision / "01-feature-summary.md"
+            summary.write_text(
+                summary.read_text(encoding="utf-8").replace(
+                    "## FSD-001:", "## FSD-002:"
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(self.codes(revision), set())
+
+    def test_manifest_and_readiness_report_must_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            report = revision / "11-readiness-report.md"
+            report.write_text(
+                report.read_text(encoding="utf-8").replace(
+                    "**Readiness:** READY_FOR_EXECUTION", "**Readiness:** BLOCKED"
+                ),
+                encoding="utf-8",
+            )
+            self.assertIn("READINESS_STATUS_MISMATCH", self.codes(revision))
+
     def test_aligned_trd_requires_alignment_report(self):
         with tempfile.TemporaryDirectory() as directory:
             revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
@@ -81,6 +137,53 @@ class ValidateDossierTests(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertIn("TRD_ALIGNMENT_STATUS_MISMATCH", self.codes(revision))
+
+    def test_trd_detailed_misalignment_cannot_hide_behind_aligned_overall_status(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            text = report.read_text(encoding="utf-8")
+            text = text.replace(
+                "| ALIGNED | no impact |", "| MISALIGNED | material impact |"
+            )
+            text = text.replace(
+                "**Finding status:** ALIGNED", "**Finding status:** MISALIGNED"
+            )
+            text = text.replace(
+                "## Material conflicts\n\nNone.",
+                "## Material conflicts\n\nThe TRD omits a required authorization boundary.",
+            )
+            report.write_text(text, encoding="utf-8")
+            codes = self.codes(revision)
+            self.assertIn("TRD_INTERNAL_ALIGNMENT_MISMATCH", codes)
+            self.assertIn("TRD_MISALIGNMENT_READY", codes)
+
+    def test_trd_matrix_status_must_match_each_linked_finding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            report.write_text(
+                report.read_text(encoding="utf-8").replace(
+                    "| ALIGNED | no impact |",
+                    "| MINOR_GAPS | minor impact |",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            self.assertIn("INCOMPLETE_TRD_ALIGNMENT_REPORT", self.codes(revision))
+
+    def test_aligned_trd_report_cannot_declare_material_conflicts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory), trd_alignment="ALIGNED")
+            report = revision / "12-trd-alignment.md"
+            report.write_text(
+                report.read_text(encoding="utf-8").replace(
+                    "## Material conflicts\n\nNone.",
+                    "## Material conflicts\n\nAuthorization behavior conflicts with FSD-001.",
+                ),
+                encoding="utf-8",
+            )
+            self.assertIn("TRD_INTERNAL_ALIGNMENT_MISMATCH", self.codes(revision))
 
     def test_trd_report_requires_all_comparison_areas_and_traceable_evidence(self):
         with tempfile.TemporaryDirectory() as directory:

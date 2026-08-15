@@ -44,6 +44,12 @@ DEFINITION_FILES = {
 
 VALID_READINESS = {"BLOCKED", "PROVISIONAL", "READY_FOR_EXECUTION"}
 VALID_TRD_ALIGNMENT = {"ALIGNED", "MINOR_GAPS", "MISALIGNED", "BLOCKED"}
+TRD_ALIGNMENT_RANK = {
+    "ALIGNED": 0,
+    "MINOR_GAPS": 1,
+    "MISALIGNED": 2,
+    "BLOCKED": 3,
+}
 TRD_COMPARISON_AREAS = {
     "functional",
     "interface",
@@ -117,6 +123,18 @@ def validate_dossier(revision: Path) -> list[Issue]:
     if readiness not in VALID_READINESS:
         issues.append(_issue("INVALID_READINESS", manifest_path, "readiness must be BLOCKED, PROVISIONAL, or READY_FOR_EXECUTION"))
 
+    readiness_report_path = revision / "11-readiness-report.md"
+    if readiness_report_path.is_file():
+        report_readiness = (parse_field(_read(readiness_report_path), "Readiness") or "").upper()
+        if report_readiness != readiness:
+            issues.append(
+                _issue(
+                    "READINESS_STATUS_MISMATCH",
+                    readiness_report_path,
+                    "readiness report status must match the source manifest",
+                )
+            )
+
     trd_declaration = (parse_field(manifest, "TRD supplied") or "").casefold()
     trd_in_sources = _has_supplied_trd_source(manifest)
     trd_declared = trd_declaration == "yes"
@@ -130,6 +148,7 @@ def validate_dossier(revision: Path) -> list[Issue]:
         )
     trd_supplied = trd_in_sources or trd_declared
     trd_alignment = (parse_field(manifest, "TRD alignment status") or "").upper()
+    effective_trd_alignment = trd_alignment
     alignment_path = revision / "12-trd-alignment.md"
     if trd_supplied:
         if not alignment_path.is_file():
@@ -138,10 +157,17 @@ def validate_dossier(revision: Path) -> list[Issue]:
             issues.append(_issue("INVALID_TRD_ALIGNMENT", manifest_path, "TRD alignment must be ALIGNED, MINOR_GAPS, MISALIGNED, or BLOCKED"))
         if trd_alignment in VALID_TRD_ALIGNMENT and alignment_path.is_file():
             issues.extend(_trd_alignment_report_issues(alignment_path, trd_alignment))
-        if readiness == "READY_FOR_EXECUTION" and trd_alignment == "MINOR_GAPS":
+            detail_statuses, details_consistent = _trd_detail_statuses(
+                alignment_path, _read(alignment_path)
+            )
+            if details_consistent and detail_statuses:
+                effective_trd_alignment = max(
+                    detail_statuses, key=TRD_ALIGNMENT_RANK.__getitem__
+                )
+        if readiness == "READY_FOR_EXECUTION" and effective_trd_alignment == "MINOR_GAPS":
             issues.append(_issue("TRD_MINOR_GAP_READY", manifest_path, "MINOR_GAPS cannot be READY_FOR_EXECUTION"))
-        elif readiness == "READY_FOR_EXECUTION" and trd_alignment in {"MISALIGNED", "BLOCKED"}:
-            issues.append(_issue("TRD_MISALIGNMENT_READY", manifest_path, f"{trd_alignment} cannot be READY_FOR_EXECUTION"))
+        elif readiness == "READY_FOR_EXECUTION" and effective_trd_alignment in {"MISALIGNED", "BLOCKED"}:
+            issues.append(_issue("TRD_MISALIGNMENT_READY", manifest_path, f"{effective_trd_alignment} cannot be READY_FOR_EXECUTION"))
 
     is_ready = readiness == "READY_FOR_EXECUTION"
     task_paths = sorted((revision / "tasks").glob("TASK-*.md")) if (revision / "tasks").is_dir() else []
@@ -171,8 +197,18 @@ def validate_dossier(revision: Path) -> list[Issue]:
     issues.extend(_duplicate_issues(definitions))
     issues.extend(_unknown_reference_issues(revision, definitions))
 
-    if is_ready and "FSD-001" not in definitions:
-        issues.append(_issue("MISSING_SELECTED_FSD", revision / "01-feature-summary.md", "ready revision lacks selected FSD-001 definition"))
+    selected_fsd = parse_field(manifest, "Selected FSD") or ""
+    if is_ready and (
+        re.fullmatch(r"FSD-\d{3}", selected_fsd) is None
+        or selected_fsd not in definitions
+    ):
+        issues.append(
+            _issue(
+                "MISSING_SELECTED_FSD",
+                revision / "01-feature-summary.md",
+                "ready revision requires one concrete selected FSD ID with a matching definition",
+            )
+        )
 
     requirements = _entities_with_prefix(entities, "REQ")
     tests = _entities_with_prefix(entities, "TEST")
@@ -253,6 +289,25 @@ def _trd_alignment_report_issues(path: Path, manifest_status: str) -> list[Issue
                 "TRD alignment requires all comparison areas, traceable TRD/ALIGN entities, and cited evidence",
             )
         )
+    detail_statuses, details_consistent = _trd_detail_statuses(path, report)
+    if details_consistent and detail_statuses:
+        derived_status = max(detail_statuses, key=TRD_ALIGNMENT_RANK.__getitem__)
+        if report_status != derived_status:
+            issues.append(
+                _issue(
+                    "TRD_INTERNAL_ALIGNMENT_MISMATCH",
+                    path,
+                    f"alignment report status {report_status or 'missing'} conflicts with detailed status {derived_status}",
+                )
+            )
+    if report_status == "ALIGNED" and _section_has_material_content(report, "material conflicts"):
+        issues.append(
+            _issue(
+                "TRD_INTERNAL_ALIGNMENT_MISMATCH",
+                path,
+                "an ALIGNED report cannot contain material conflicts",
+            )
+        )
     return issues
 
 
@@ -268,7 +323,7 @@ def _has_complete_trd_evidence(path: Path, report: str) -> bool:
     if len(header) < 9:
         return False
     columns = {name.casefold(): index for index, name in enumerate(header)}
-    required_columns = {"area", "trd evidence", "source references", "finding ids"}
+    required_columns = {"area", "trd evidence", "result / status", "source references", "finding ids"}
     if not required_columns.issubset(columns):
         return False
     rows_by_area = {row[0].casefold(): row for row in data_rows if len(row) >= 9}
@@ -311,7 +366,73 @@ def _has_complete_trd_evidence(path: Path, report: str) -> bool:
                 finding_links = extract_ids(parse_field(align_entities[finding_id].body, "Linked IDs") or "")
                 if finding_id not in trd_links or trd_id not in finding_links:
                     return False
-    return True
+    _, details_consistent = _trd_detail_statuses(path, report)
+    return details_consistent
+
+
+def _trd_detail_statuses(path: Path, report: str) -> tuple[set[str], bool]:
+    """Return detailed statuses and whether matrix/finding classifications agree."""
+    rows = _markdown_table_rows(report, "comparison matrix")
+    if not rows:
+        return set(), False
+    header, *data_rows = rows
+    columns = {name.casefold(): index for index, name in enumerate(header)}
+    if not {"area", "result / status", "finding ids"}.issubset(columns):
+        return set(), False
+
+    rows_by_area = {
+        row[columns["area"]].casefold(): row
+        for row in data_rows
+        if len(row) > max(columns.values())
+    }
+    if not TRD_COMPARISON_AREAS.issubset(rows_by_area):
+        return set(), False
+
+    align_entities = {
+        entity.entity_id: entity
+        for entity in split_entity_sections(path)
+        if entity.entity_id.startswith("ALIGN-")
+    }
+    if not align_entities:
+        return set(), False
+
+    statuses: set[str] = set()
+    referenced_findings: set[str] = set()
+    for area in TRD_COMPARISON_AREAS:
+        row = rows_by_area[area]
+        row_status = row[columns["result / status"]].strip().upper()
+        finding_ids = _canonical_id_list(row[columns["finding ids"]], "ALIGN")
+        if row_status not in VALID_TRD_ALIGNMENT or not finding_ids:
+            return set(), False
+        statuses.add(row_status)
+        referenced_findings.update(finding_ids)
+        for finding_id in finding_ids:
+            entity = align_entities.get(finding_id)
+            finding_status = (
+                (parse_field(entity.body, "Finding status") or "").upper()
+                if entity
+                else ""
+            )
+            if finding_status not in VALID_TRD_ALIGNMENT or finding_status != row_status:
+                return set(), False
+            statuses.add(finding_status)
+
+    if referenced_findings != set(align_entities):
+        return set(), False
+    return statuses, True
+
+
+def _section_has_material_content(text: str, section_title: str) -> bool:
+    content = _section_body(text, section_title)
+    normalized = re.sub(r"[\s`*_#.:;-]+", " ", content).strip().casefold()
+    return normalized not in {
+        "",
+        "none",
+        "n a",
+        "not applicable",
+        "no conflicts",
+        "no material conflicts",
+    }
 
 
 def _canonical_id_list(value: str, prefix: str) -> set[str]:
