@@ -1,6 +1,7 @@
 from pathlib import Path
 import unittest
 import re
+import shutil
 import sys
 import tempfile
 
@@ -209,6 +210,18 @@ class WorkflowContractTests(unittest.TestCase):
             self.assertFalse((no_fsd / "10-execution-prompt.md").exists())
             self.assertFalse((no_fsd / "tasks-index.md").exists())
             self.assertEqual({issue.code for issue in validate_dossier(no_fsd)}, set())
+
+    def test_rendered_routing_uses_fixture_evidence_not_filename(self):
+        source = ROOT / "tests" / "fixtures" / "sources" / "prd-no-fsd.md"
+        with tempfile.TemporaryDirectory() as directory:
+            renamed = Path(directory) / "renamed-product-source.md"
+            shutil.copyfile(source, renamed)
+            revision = render_fixture_dossier(Path(directory) / "revision", renamed)
+            manifest = (revision / "00-source-manifest.md").read_text(encoding="utf-8")
+            self.assertIn("**Readiness:** PROVISIONAL", manifest)
+            self.assertIn("**Selected FSD:** No FSD supplied", manifest)
+            self.assertFalse((revision / "10-execution-prompt.md").exists())
+            self.assertEqual({issue.code for issue in validate_dossier(revision)}, set())
 
     def test_rendered_fsd_change_reports_delta_and_downstream_invalidation(self):
         source_dir = ROOT / "tests" / "fixtures" / "sources"

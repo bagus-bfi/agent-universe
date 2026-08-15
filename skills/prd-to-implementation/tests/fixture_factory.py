@@ -328,14 +328,23 @@ def render_fixture_dossier(
     ``validate_dossier`` without claiming that a real agent fetched or
     interpreted a Confluence page.
     """
-    source_name = source.name
+    source_text = source.read_text(encoding="utf-8")
+    source_lower = source_text.casefold()
+    has_multiple_fsds = len(re.findall(r"^-\s*FSD:\s+", source_text, flags=re.MULTILINE)) > 1
+    has_no_fsd = "no functional specification" in source_lower
+    has_product_conflict = (
+        "must be accepted" in source_lower
+        and "must be rejected" in source_lower
+    )
+    has_inaccessible_evidence = "inaccessible" in source_lower
+    is_changed_fsd = "changed acceptance criteria" in source_lower
     alignment = _expected_alignment(trd) if trd else None
     if trd and alignment is None:
         alignment = "BLOCKED"
 
-    if source_name in {"prd-multiple-fsd.md", "prd-no-fsd.md"}:
+    if has_multiple_fsds or has_no_fsd:
         readiness = "PROVISIONAL"
-    elif source_name in {"contradictory-fsd.md", "inaccessible-child.md"}:
+    elif has_product_conflict or has_inaccessible_evidence:
         readiness = "BLOCKED"
     elif alignment:
         readiness = {
@@ -355,12 +364,12 @@ def render_fixture_dossier(
 
     manifest_path = revision / "00-source-manifest.md"
     manifest = manifest_path.read_text(encoding="utf-8")
-    if source_name == "prd-multiple-fsd.md":
+    if has_multiple_fsds:
         manifest = manifest.replace(
             "**Selected FSD:** FSD-001",
             "**Selected FSD:** Pending engineer selection",
         )
-    elif source_name == "prd-no-fsd.md":
+    elif has_no_fsd:
         manifest = manifest.replace("**FSD supplied:** Yes", "**FSD supplied:** No")
         manifest = manifest.replace(
             "**Selected FSD:** FSD-001",
@@ -378,7 +387,7 @@ def render_fixture_dossier(
         manifest += f"\n### {role}: {path.name}\n\n```text\n{path.read_text(encoding='utf-8')}\n```\n"
     manifest_path.write_text(manifest, encoding="utf-8")
 
-    if source_name == "changed-fsd.md":
+    if is_changed_fsd:
         summary_path = revision / "01-feature-summary.md"
         summary = summary_path.read_text(encoding="utf-8")
         summary += (
@@ -444,7 +453,8 @@ def render_fixture_dossier(
             "**Source:** https://example.atlassian.net/wiki/spaces/ARCH/pages/201\n**Fixture source hash:** "
             + trd_hash,
         )
-        if trd.name == "changed-trd.md":
+        trd_text = trd.read_text(encoding="utf-8")
+        if "revised target architecture" in trd_text.casefold():
             report = report.replace(
                 "## TRD-001: Application architecture",
                 "## TRD-001: Application architecture with outbox relay",
