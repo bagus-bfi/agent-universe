@@ -488,7 +488,7 @@ Each task defines:
 - Acceptance criteria, rollback considerations, and completion evidence.
 - Conditions requiring escalation to the engineer.
 
-`tasks/index.md` contains the dependency graph, recommended order, critical path, and concurrency-safe groups. Tasks with overlapping file ownership are not marked safe to run concurrently.
+`tasks-index.md` contains the dependency graph, recommended order, critical path, and concurrency-safe groups. Per-task files remain under `tasks/`; tasks with overlapping file ownership are not marked safe to run concurrently.
 
 ### 13.2 Shared execution contract
 

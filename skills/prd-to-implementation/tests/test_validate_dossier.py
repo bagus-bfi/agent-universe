@@ -20,6 +20,19 @@ class ValidateDossierTests(unittest.TestCase):
             revision = build_dossier(Path(directory))
             self.assertEqual(self.codes(revision), set())
 
+    def test_ready_fixture_uses_root_task_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            self.assertTrue((revision / "tasks-index.md").is_file())
+            self.assertFalse((revision / "tasks" / "index.md").exists())
+            self.assertEqual(self.codes(revision), set())
+
+    def test_nested_task_index_is_not_an_alternate_canonical_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            (revision / "tasks-index.md").rename(revision / "tasks" / "index.md")
+            self.assertIn("MISSING_READY_ARTIFACT", self.codes(revision))
+
     def test_ready_revision_requires_selected_fsd(self):
         with tempfile.TemporaryDirectory() as directory:
             revision = build_dossier(Path(directory))
@@ -69,7 +82,7 @@ class ValidateDossierTests(unittest.TestCase):
             revision = build_dossier(Path(directory))
             for name in ("inline-prompt.md", "subagent-driven-prompt.md"):
                 (revision / "execution" / name).write_text(
-                    "Read 09-memory.md and tasks/index.md.\n", encoding="utf-8"
+                    "Read 09-memory.md and tasks-index.md.\n", encoding="utf-8"
                 )
             self.assertIn("EXECUTION_MODE_REFERENCE_MISMATCH", self.codes(revision))
 

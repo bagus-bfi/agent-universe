@@ -26,7 +26,7 @@ READY_FILES = {
     "10-execution-prompt.md",
     "execution/inline-prompt.md",
     "execution/subagent-driven-prompt.md",
-    "tasks/index.md",
+    "tasks-index.md",
 }
 DEFINITION_FILES = {
     "FSD": ("01-feature-summary.md",),
@@ -54,7 +54,7 @@ REQUIRED_TECHNICAL_SECTIONS = {
 }
 EXECUTION_CONTRACT_PATHS = {
     "09-memory.md",
-    "tasks/index.md",
+    "tasks-index.md",
     "08-technical-plan.md",
     "06-test-plan.md",
     "11-readiness-report.md",

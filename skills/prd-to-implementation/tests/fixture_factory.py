@@ -219,19 +219,19 @@ No impact.
             revision / "10-execution-prompt.md",
             """# Execution Prompt
 
-Read 09-memory.md, tasks/index.md, 08-technical-plan.md, 06-test-plan.md, and 11-readiness-report.md.
+Read 09-memory.md, tasks-index.md, 08-technical-plan.md, 06-test-plan.md, and 11-readiness-report.md.
 Choose inline or sub-agent-driven execution. Run verification.
 """,
         )
         execution.mkdir()
         shared_prompt = (
-            "Read 09-memory.md, tasks/index.md, 08-technical-plan.md, "
+            "Read 09-memory.md, tasks-index.md, 08-technical-plan.md, "
             "06-test-plan.md, and 11-readiness-report.md. Run verification."
         )
         _write(execution / "inline-prompt.md", f"# Inline Execution Prompt\n\n{shared_prompt}\n")
         _write(execution / "subagent-driven-prompt.md", f"# Sub-agent-Driven Execution Prompt\n\n{shared_prompt}\n")
         _write(
-            tasks / "index.md",
+            revision / "tasks-index.md",
             """# Task Index
 
 TASK-001 then TASK-002.

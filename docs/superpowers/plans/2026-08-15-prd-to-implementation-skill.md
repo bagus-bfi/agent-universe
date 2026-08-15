@@ -631,7 +631,7 @@ BASE_FILES = {
 }
 READY_FILES = {
     "09-memory.md", "10-execution-prompt.md", "execution/inline-prompt.md",
-    "execution/subagent-driven-prompt.md", "tasks/index.md",
+    "execution/subagent-driven-prompt.md", "tasks-index.md",
 }
 DEFINITION_FILES = {
     "FSD": ("01-feature-summary.md",),
