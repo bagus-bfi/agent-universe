@@ -249,15 +249,18 @@ def _execution_issues(revision: Path) -> list[Issue]:
     issues: list[Issue] = []
     prompt_path = revision / "10-execution-prompt.md"
     prompt = _read(prompt_path)
-    for relative_path in sorted(_path_mentions(prompt)):
+    prompt_references = _path_mentions(prompt)
+    for relative_path in sorted(EXECUTION_CONTRACT_PATHS - prompt_references):
+        issues.append(_issue("MISSING_EXECUTION_REFERENCE", prompt_path, f"required-reading path is not mentioned: {relative_path}"))
+    for relative_path in sorted(prompt_references):
         if not (revision / relative_path).is_file():
             issues.append(_issue("MISSING_EXECUTION_REFERENCE", prompt_path, f"required-reading path is absent: {relative_path}"))
 
     mode_paths = [revision / "execution/inline-prompt.md", revision / "execution/subagent-driven-prompt.md"]
     if all(path.is_file() for path in mode_paths):
-        references = [_path_mentions(_read(path)) & EXECUTION_CONTRACT_PATHS for path in mode_paths]
-        if references[0] != references[1] or not {"09-memory.md", "tasks/index.md"}.issubset(references[0]):
-            issues.append(_issue("EXECUTION_MODE_REFERENCE_MISMATCH", revision / "execution", "launch prompts must reference the same shared memory, task graph, and verification contract"))
+        references = [_path_mentions(_read(path)) for path in mode_paths]
+        if references[0] != references[1] or any(reference != EXECUTION_CONTRACT_PATHS for reference in references):
+            issues.append(_issue("EXECUTION_MODE_REFERENCE_MISMATCH", revision / "execution", "launch prompts must reference the same complete shared execution contract"))
     return issues
 
 

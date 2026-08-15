@@ -55,6 +55,32 @@ class ValidateDossierTests(unittest.TestCase):
             (revision / "execution" / "subagent-driven-prompt.md").unlink()
             self.assertIn("MISSING_EXECUTION_MODE_ARTIFACT", self.codes(revision))
 
+    def test_execution_chooser_requires_all_required_reading_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            (revision / "10-execution-prompt.md").write_text(
+                "# Execution Prompt\n\nChoose inline or sub-agent-driven execution.\n",
+                encoding="utf-8",
+            )
+            self.assertIn("MISSING_EXECUTION_REFERENCE", self.codes(revision))
+
+    def test_execution_modes_require_complete_shared_execution_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            revision = build_dossier(Path(directory))
+            for name in ("inline-prompt.md", "subagent-driven-prompt.md"):
+                (revision / "execution" / name).write_text(
+                    "Read 09-memory.md and tasks/index.md.\n", encoding="utf-8"
+                )
+            self.assertIn("EXECUTION_MODE_REFERENCE_MISMATCH", self.codes(revision))
+
+    def test_non_ready_fixtures_do_not_contain_dangling_task_references(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for readiness in ("PROVISIONAL", "BLOCKED"):
+                revision = build_dossier(Path(directory) / readiness, readiness=readiness)
+                technical_plan = (revision / "08-technical-plan.md").read_text(encoding="utf-8")
+                self.assertNotIn("TASK-", technical_plan)
+                self.assertNotIn("UNKNOWN_REFERENCE", self.codes(revision))
+
     def test_open_major_question_blocks_ready_status(self):
         with tempfile.TemporaryDirectory() as directory:
             revision = build_dossier(Path(directory), open_major=True)

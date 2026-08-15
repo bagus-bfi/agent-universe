@@ -116,6 +116,11 @@ def build_dossier(
 """,
     )
     _write(revision / "07-validation-scripts.md", "# Validation Scripts\n\nNo scripts.\n")
+    implementation_map = (
+        "TASK-001 implements REQ-001. TASK-002 implements REQ-002."
+        if readiness == "READY_FOR_EXECUTION"
+        else "Execution tasks are withheld until the dossier is ready."
+    )
     _write(
         revision / "08-technical-plan.md",
         """# Technical Plan
@@ -150,12 +155,12 @@ No migration; deploy gradually and rollback the release.
 
 ## Implementation map
 
-TASK-001 implements REQ-001. TASK-002 implements REQ-002.
+{implementation_map}
 
 ### DEC-001: Keep idempotency key
 
 **Decision:** retain keys
-""",
+""".format(implementation_map=implementation_map),
     )
     _write(revision / "11-readiness-report.md", f"# Readiness Report\n\n**Readiness:** {readiness}\n")
 
@@ -219,7 +224,10 @@ Choose inline or sub-agent-driven execution. Run verification.
 """,
         )
         execution.mkdir()
-        shared_prompt = "Read 09-memory.md and tasks/index.md. Run verification."
+        shared_prompt = (
+            "Read 09-memory.md, tasks/index.md, 08-technical-plan.md, "
+            "06-test-plan.md, and 11-readiness-report.md. Run verification."
+        )
         _write(execution / "inline-prompt.md", f"# Inline Execution Prompt\n\n{shared_prompt}\n")
         _write(execution / "subagent-driven-prompt.md", f"# Sub-agent-Driven Execution Prompt\n\n{shared_prompt}\n")
         _write(
