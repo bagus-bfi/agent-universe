@@ -1,8 +1,12 @@
 from pathlib import Path
 import unittest
+import re
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from validate_dossier import VALID_READINESS
 
 
 class WorkflowContractTests(unittest.TestCase):
@@ -94,6 +98,25 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("do not delegate", inline)
         self.assertIn("dependency-safe", subagent)
         self.assertIn("sequential fallback", subagent)
+
+    def test_readiness_vocabulary_matches_validator_and_templates(self):
+        unsupported = "DR" + "AFT"
+        statuses = r"BLOCKED|PROVISIONAL|READY_FOR_EXECUTION|" + unsupported
+
+        def declared_statuses(text: str) -> set[str]:
+            return set(re.findall(rf"(?:{statuses})", text))
+
+        template_text = "\n".join(
+            (
+                ROOT / "templates" / "dossier" / "00-source-manifest.md",
+                ROOT / "templates" / "dossier" / "11-readiness-report.md",
+            )[index].read_text(encoding="utf-8")
+            for index in range(2)
+        )
+        self.assertEqual(declared_statuses(template_text), VALID_READINESS)
+        for relative in ("SKILL.md", "references/revisioning.md"):
+            text = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertEqual(declared_statuses(text), VALID_READINESS, relative)
 
     def test_source_and_repository_fixtures_cover_failure_and_stack_detection(self):
         expected = (

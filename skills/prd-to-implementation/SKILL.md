@@ -47,7 +47,7 @@ Keep source facts, repository evidence, inferences, proposals, assumptions, and 
 ### 5. Product readiness gate
 
 - Draft decision-ready questions in `04-product-questions.md`, including evidence, impact, options, owner, and required-by date. Request explicit approval immediately before posting any question externally.
-- Set `DRAFT` or `PROVISIONAL` when product evidence is incomplete, contradictory, inaccessible, or awaiting approval. Only `READY_FOR_EXECUTION` may contain execution memory, task graph, or launch prompts.
+- Set `BLOCKED` when product evidence is incomplete, contradictory, or inaccessible; use `PROVISIONAL` only for known approvals or material questions that are explicitly tracked. Only `READY_FOR_EXECUTION` may contain execution memory, task graph, or launch prompts.
 - Do not hide a material assumption in technical planning or manufacture a resolution to unblock execution.
 
 ### 6. Explore the repository
