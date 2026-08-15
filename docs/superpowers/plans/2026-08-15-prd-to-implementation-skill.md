@@ -1022,7 +1022,7 @@ git commit -m "feat: complete PRD implementation planner"
 
 **Files:**
 - Verify: `skills/prd-to-implementation/`
-- Create outside repository after approval: `/Users/bagus/.codex/skills/prd-to-implementation` symlink
+- Create outside repository after approval: `/Users/bagus/.agents/skills/prd-to-implementation` symlink
 
 **Interfaces:**
 - Consumes: The fully tested source package from Tasks 1–8.
@@ -1046,27 +1046,27 @@ Expected: no uncommitted implementation changes.
 
 - [ ] **Step 3: Confirm the personal installation target is safe**
 
-Run: `test ! -e /Users/bagus/.codex/skills/prd-to-implementation`
+Run: `test ! -e /Users/bagus/.agents/skills/prd-to-implementation`
 
 Expected: exit 0. If the path exists, stop and inspect it; do not replace or remove it automatically.
 
 - [ ] **Step 4: Request approval for the external filesystem write**
 
-Ask for approval to create one symlink under `/Users/bagus/.codex/skills`. Do not proceed until approval is granted.
+Ask for approval to create one symlink under `/Users/bagus/.agents/skills`. Do not proceed until approval is granted.
 
 - [ ] **Step 5: Install using a symlink to the canonical package**
 
 Run with the approved external-write permission:
 
 ```bash
-ln -s /Users/bagus/Documents/ChatGPT/BFI/skills/prd-to-implementation /Users/bagus/.codex/skills/prd-to-implementation
+ln -s /Users/bagus/Documents/ChatGPT/BFI/skills/prd-to-implementation /Users/bagus/.agents/skills/prd-to-implementation
 ```
 
 Expected: exit 0.
 
 - [ ] **Step 6: Verify the installed skill resolves correctly**
 
-Run: `test -f /Users/bagus/.codex/skills/prd-to-implementation/SKILL.md && cmp /Users/bagus/.codex/skills/prd-to-implementation/SKILL.md skills/prd-to-implementation/SKILL.md`
+Run: `test -f /Users/bagus/.agents/skills/prd-to-implementation/SKILL.md && cmp /Users/bagus/.agents/skills/prd-to-implementation/SKILL.md skills/prd-to-implementation/SKILL.md`
 
 Expected: exit 0 with no output.
 
