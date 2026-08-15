@@ -6,11 +6,11 @@
 
 ## 1. Purpose
 
-Create a reusable, company-neutral personal Codex skill that turns a selected Confluence Functional Specification Document (FSD), its linked Product Requirements Document (PRD), and its child user-story pages into a versioned, repository-aware implementation dossier.
+Create a reusable, company-neutral personal Codex skill that turns a selected Confluence Functional Specification Document (FSD), its linked Product Requirements Document (PRD), and its child user-story pages into a versioned, repository-aware implementation dossier. When the user also supplies a TRD Architecture page, the skill evaluates whether that architecture supports the product requirements and current repository constraints before using it as the implementation baseline.
 
-Codex acts as the plan director. It accepts either an FSD or PRD as the initial input. An FSD starts analysis directly. A PRD is a routing input: Codex discovers its FSDs and asks the user to select the implementation unit when several exist. It then retrieves product sources through Atlassian MCP, challenges incomplete or contradictory requirements, explores the active repository, and produces Markdown artifacts. Claude Code consumes the approved handoff in a separate execution phase.
+Codex acts as the plan director. It accepts either an FSD or PRD as the product input and an optional TRD as the intended architecture input. An FSD starts analysis directly. A PRD is a routing input: Codex discovers its FSDs and asks the user to select the implementation unit when several exist. It then retrieves product and architecture sources through Atlassian MCP, challenges incomplete or contradictory requirements, compares any supplied TRD with the selected product scope and repository evidence, and produces Markdown artifacts. Claude Code consumes the approved handoff in a separate execution phase.
 
-The workflow must preserve traceability from the original product source through requirements, test scenarios, technical decisions, and implementation tasks. It must distinguish sourced facts, code evidence, inferences, proposals, and unresolved questions.
+The workflow must preserve traceability from the original product and architecture sources through requirements, alignment findings, test scenarios, technical decisions, and implementation tasks. It must distinguish sourced facts, code evidence, inferences, proposals, and unresolved questions.
 
 ## 2. Goals
 
@@ -20,9 +20,10 @@ The skill will produce:
 2. A summary of every child user story under the selected FSD, including its actor, goal, value, business rules, acceptance criteria, and dependencies.
 3. A risk-based QA plan with functional, edge, corner, failure, security, concurrency, compatibility, recovery, and operational scenarios when applicable.
 4. Markdown validation snippets with concrete inputs, actions, expected outputs, assertions, setup, and cleanup for later implementation in the repository's test framework.
-5. A repository-specific technical plan covering architecture, flows, contracts, fields, data handling, security, observability, migration, rollout, and verification.
-6. A compact memory file, atomic task graph, main-agent prompt, and bounded sub-agent prompts for Claude Code.
-7. Immutable revisions that explain additions, changes, removals, and downstream impact when the selected FSD, linked PRD, or an in-scope child story changes.
+5. When a TRD is supplied, a traceable architecture-alignment report covering product behavior, interfaces, data, messaging, security, non-functional requirements, operations, and repository constraints.
+6. A repository-specific technical plan covering architecture, flows, contracts, fields, data handling, security, observability, migration, rollout, and verification. It follows an aligned TRD when supplied and otherwise uses the existing repository-first design process.
+7. A compact memory file, atomic task graph, main-agent prompt, and bounded sub-agent prompts for Claude Code when readiness gates permit execution handoff.
+8. Immutable revisions that explain additions, changes, removals, resolved or reopened alignment findings, and downstream impact when the selected FSD, linked PRD, optional TRD, or an in-scope child story changes.
 
 ## 3. Non-goals
 
@@ -31,6 +32,8 @@ The skill will not:
 - Launch Claude Code or execute implementation tasks.
 - Modify application code or add executable tests to application test directories.
 - Treat inferred requirements as approved product decisions.
+- Treat a TRD as authority to override conflicting product requirements.
+- Silently accept a TRD that conflicts with repository reality or omits a required architecture concern.
 - Silently publish comments or other writes to Confluence.
 - Copy complete Confluence pages into the repository.
 - Merge sibling FSDs into one implementation dossier or crawl unrelated Confluence spaces and Jira projects.
@@ -39,10 +42,12 @@ The skill will not:
 
 ## 4. Selected Approach
 
-Use a staged director workflow with ordered phases and explicit artifact contracts. Codex remains accountable for the unified result. It may use bounded sub-agents for independent repository exploration or critique when justified by repository size or complexity, but it must normalize their findings into one source of truth before generating downstream artifacts.
+Use a staged director workflow with an integrated optional TRD alignment gate, ordered phases, and explicit artifact contracts. Codex remains accountable for the unified result. It may use bounded sub-agents for independent repository exploration or critique when justified by repository size or complexity, but it must normalize their findings into one source of truth before generating downstream artifacts.
 
 This approach was selected over:
 
+- A separate architecture-review workflow, which creates a manual handoff and separates alignment history from implementation revisions.
+- A technical-plan overlay, which obscures whether a decision comes from the TRD, repository evidence, or director synthesis.
 - Specialist-agent fan-out, which increases interpretation drift and merge conflicts.
 - A single-pass prompt, which is simpler but weak at traceability, readiness gating, incremental revisions, and large-context reliability.
 
@@ -56,6 +61,7 @@ This approach was selected over:
 
 ### 5.2 Optional inputs
 
+- A Confluence TRD Architecture URL/page ID. Supplying it designates the TRD as the intended implementation architecture, subject to the alignment gate.
 - An FSD feature slug; otherwise the skill derives one from the selected FSD title.
 - Repository-specific instructions supplied by the user.
 - Human-approved decisions stored in the feature input directory.
@@ -81,6 +87,8 @@ When the supplied input is a PRD, the skill first discovers FSD pages explicitly
 
 Sibling FSDs are listed as out-of-scope context and are not traversed after selection. The skill does not silently expand beyond the selected FSD boundary. Atlassian page IDs, URLs, versions, timestamps, and content hashes are recorded. Full page copies are not stored.
 
+When a TRD is supplied, the skill retrieves that page and only the attachments, child pages, diagrams, or explicitly referenced sources needed to understand its architecture. The TRD is optional: FSD-only and PRD-only inputs continue through the existing repository-first planning workflow. TRD-only input is outside this skill's implementation-planning contract because alignment requires a selected FSD and its product context.
+
 ### 5.4 Authority precedence
 
 Product authority is concern-specific:
@@ -94,13 +102,18 @@ Product authority is concern-specific:
 
 A conflict between PRD, FSD, and user-story sources is never resolved silently. It becomes a Product Owner question with all conflicting sources cited.
 
-Technical conventions follow this order:
+When supplied, the TRD is authoritative for the intended target architecture only after it passes the alignment gate. It does not override product behavior. The repository remains authoritative for current implementation facts. A deliberate TRD-to-repository architecture change is not a conflict when the TRD explains a feasible migration, compatibility, rollout, and rollback path; otherwise it becomes an alignment finding.
+
+Technical planning follows these rules:
 
 1. Applicable repository instruction files such as `AGENTS.md` and `CLAUDE.md`.
-2. Existing repository architecture, code, schemas, tests, and operational configuration.
-3. Repository documentation.
-4. Generic technology guidance bundled with the skill.
-5. A new recommendation, labelled as proposed.
+2. An aligned supplied TRD for target architecture, components, interfaces, infrastructure, and operational design.
+3. Existing repository architecture, code, schemas, tests, and operational configuration for current-state evidence and implementation constraints.
+4. Repository documentation.
+5. Generic technology guidance bundled with the skill.
+6. A new recommendation, labelled as proposed.
+
+A conflict between the TRD and product requirements becomes a Product Owner and System Architect question. A conflict between the TRD and repository reality becomes a System Architect and engineering question. Neither is resolved silently.
 
 ## 6. Workflow Architecture
 
@@ -109,6 +122,7 @@ Technical conventions follow this order:
 - Verify Atlassian MCP availability and classify the supplied page as FSD or PRD.
 - For FSD input, select it directly and retrieve its linked PRD.
 - For PRD input, discover its FSDs and obtain user selection when several exist.
+- When supplied, retrieve the TRD and its explicitly referenced architecture sources.
 - Discover the selected FSD's bounded child-story hierarchy and ensure required pages are readable.
 - Capture source metadata and identify inaccessible requirement-bearing content.
 - Read applicable repository instructions.
@@ -143,19 +157,32 @@ Blocked or provisional runs may continue through repository analysis and a clear
 - Distinguish confirmed current behavior from recommended changes.
 - Note repository problems only when they directly affect the feature.
 
-### 6.5 Stage 5: Planning synthesis
+### 6.5 Stage 5: Optional TRD alignment gate
+
+Skip this gate when no TRD is supplied. Otherwise:
+
+- Normalize TRD architecture statements with stable identifiers and source anchors.
+- Compare them with product requirements and current repository evidence across functional behavior, APIs and integrations, data and messaging, security and privacy, performance and reliability, observability, deployment, migration, rollout, and rollback.
+- Record aligned areas, minor gaps, material conflicts, and inaccessible evidence in `12-trd-alignment.md`.
+- Classify the overall result as `ALIGNED`, `MINOR_GAPS`, `MISALIGNED`, or `BLOCKED`.
+- Route aligned TRDs into technical planning, allow only provisional planning for minor gaps, and prevent an execution package for material conflicts or blocked comparison evidence.
+
+### 6.6 Stage 6: Planning synthesis
 
 - Generate feature and story summaries from normalized requirements.
 - Create the traceability matrix.
 - Produce the risk-based QA plan and validation snippets.
-- Design the technical architecture and contracts using repository-first conventions.
+- With no TRD, design the technical architecture and contracts using repository-first conventions.
+- With an aligned TRD, translate the TRD architecture into repository-specific implementation details without changing its intended direction.
+- With minor gaps, follow the TRD for established direction, label missing details, and place gap-resolution work before dependent implementation work.
+- With a materially misaligned or blocked TRD, limit the technical plan to current-state evidence, conflict analysis, and resolution options; do not present it as executable.
 - For a candidate ready run, map requirements and tests into ordered implementation tasks for validation. Publish those task artifacts only if every readiness gate passes.
 
-### 6.6 Stage 6: Consistency validation and publication
+### 6.7 Stage 7: Consistency validation and publication
 
-- Validate identifiers, references, coverage, task dependencies, API field completeness, security evaluation, and readiness rules.
+- Validate identifiers, references, coverage, TRD-alignment status, task dependencies, API field completeness, security evaluation, and readiness rules.
 - Recheck Confluence page versions before publication.
-- If product sources changed during the run, refresh analysis before publishing.
+- If any in-scope product or architecture source changed during the run, refresh analysis before publishing.
 - Publish a new immutable revision and update the feature index only after mechanical and semantic validation passes.
 
 ## 7. Output Layout
@@ -176,7 +203,8 @@ docs/features/<fsd-slug>/
     │   ├── 06-test-plan.md
     │   ├── 07-validation-scripts.md
     │   ├── 08-technical-plan.md
-    │   └── 11-readiness-report.md
+    │   ├── 11-readiness-report.md
+    │   └── 12-trd-alignment.md              # Only when a TRD is supplied
     └── v002/
         └── ...
 ```
@@ -206,7 +234,8 @@ The `inputs` directory is human-managed. Generated revision directories are immu
 Records:
 
 - Skill version.
-- Selected FSD, linked PRD, and story page IDs, URLs, versions, timestamps, and hashes.
+- Selected FSD, linked PRD, optional TRD, and story page IDs, URLs, versions, timestamps, and hashes.
+- Whether the user supplied the TRD as the intended implementation architecture and the resulting alignment status.
 - Repository root, branch, commit SHA, and dirty status.
 - Previous dossier revision.
 - Generation timestamp and readiness status.
@@ -275,7 +304,18 @@ Contains the main-agent prompt and only those bounded sub-agent prompts justifie
 
 ### 8.14 `11-readiness-report.md`
 
-Records the readiness decision, open blockers, coverage results, consistency checks, source stability, and whether an execution package was generated.
+Records the readiness decision, TRD-alignment result when applicable, open blockers, coverage results, consistency checks, source stability, and whether an execution package was generated.
+
+### 8.15 `12-trd-alignment.md`
+
+Created only when a TRD is supplied. It contains:
+
+- An executive alignment result: `ALIGNED`, `MINOR_GAPS`, `MISALIGNED`, or `BLOCKED`.
+- The selected FSD, linked PRD, TRD, user-story, and repository evidence used in the comparison.
+- A comparison matrix with area, product expectation, TRD design, repository evidence, result, impact, source references, and recommendation.
+- Detailed aligned areas, minor gaps, material conflicts, repository conflicts, inaccessible evidence, and assumptions.
+- Questions addressed to the Product Owner, System Architect, or engineering owner as appropriate.
+- The effect of every finding on readiness, technical decisions, QA coverage, and implementation tasks.
 
 ## 9. Traceability Model
 
@@ -283,6 +323,8 @@ Use stable identifiers:
 
 - `US-###` for user stories.
 - `FSD-###` for the selected functional specification.
+- `TRD-###` for normalized architecture statements from the supplied TRD.
+- `ALIGN-###` for TRD-alignment findings.
 - `REQ-###` for requirements.
 - `AC-###` for acceptance criteria.
 - `TEST-###` for QA scenarios.
@@ -292,19 +334,28 @@ Use stable identifiers:
 Relationships are explicit:
 
 - The selected FSD links to its PRD context and child user stories.
+- A TRD architecture statement links to its exact TRD source anchor and the requirements or repository constraints it addresses.
+- An alignment finding links to affected requirements, TRD statements, repository evidence, decisions, tests, and tasks.
 - A user story links to its selected FSD, requirements, and acceptance criteria.
 - A requirement links to an authoritative source.
 - A test links to requirements and acceptance criteria.
-- A technical decision links to the requirements and code evidence that motivate it.
-- A task links to requirements, decisions, tests, dependencies, and verification steps.
+- A technical decision links to the requirements, TRD statements or alignment findings when applicable, and code evidence that motivate it.
+- A task links to requirements, decisions, tests, applicable TRD statements and alignment findings, dependencies, and verification steps.
 
-On the first revision, IDs are assigned in source order within each entity type. The selected FSD is `FSD-001` within its dossier. On later revisions, the workflow first matches entities by Atlassian page ID plus their explicit source anchor, such as an FSD page, story ID, heading, acceptance-criterion list item, or stable Jira key. If an anchor changed, it uses the previous normalized meaning and surrounding source context to propose a match. Ambiguous matches are recorded for human review rather than silently reusing an ID.
+On the first revision, IDs are assigned in source order within each entity type. The selected FSD is `FSD-001` within its dossier. On later revisions, the workflow first matches entities by Atlassian page ID plus their explicit source anchor, such as an FSD page, story ID, TRD heading or diagram, acceptance-criterion list item, or stable Jira key. If an anchor changed, it uses the previous normalized meaning and surrounding source context to propose a match. Ambiguous matches are recorded for human review rather than silently reusing an ID.
 
 Confirmed unchanged identifiers remain stable across revisions. Removed identifiers are retired and never reassigned. Source citations use Confluence page references. Code evidence uses paths and symbols plus the inspected commit SHA; line numbers may be included as supplemental context but are not the stable identifier.
 
 ## 10. Technical Plan Contract
 
-The technical plan contains the following sections. A non-applicable section must explain why it does not apply.
+The technical-plan source depends on TRD input and alignment:
+
+- Without a TRD, the director creates the plan using product requirements and repository-first architecture evidence.
+- With `ALIGNED`, the TRD becomes the target-architecture baseline; the director translates it into repository-specific components, contracts, fields, migrations, tests, and tasks.
+- With `MINOR_GAPS`, the plan follows the established TRD direction, marks every missing or inferred detail, and remains provisional. It records non-executable gap-resolution actions; after those gaps are resolved or approved, the resulting tasks must precede dependent implementation work.
+- With `MISALIGNED` or `BLOCKED`, the plan documents current state, conflicts, and resolution options but cannot be used as an execution plan.
+
+The technical plan contains the following sections. A non-applicable section must explain why it does not apply. When a TRD is supplied, each section cites the applicable `TRD-###` and `ALIGN-###` identifiers.
 
 ### 10.1 Current-state evidence
 
@@ -315,7 +366,8 @@ The technical plan contains the following sections. A non-applicable section mus
 
 ### 10.2 Proposed architecture
 
-- The smallest change consistent with repository patterns.
+- The smallest change consistent with repository patterns when no aligned TRD supplies the target direction.
+- The TRD-defined target architecture and its repository-specific translation when an aligned TRD is supplied.
 - Components, responsibilities, boundaries, interfaces, dependencies, and ownership.
 - Current-to-proposed architecture delta.
 - Alternatives only for consequential choices such as service boundaries, storage, asynchronous processing, versioning, or security.
@@ -357,6 +409,7 @@ For each field:
 
 - Expected affected areas without claiming exact changes before execution.
 - Ordered tasks, dependencies, parallel boundaries, and critical path.
+- Applicable TRD statements, alignment constraints, and required gap-resolution work.
 - Verification strategy and definition of done.
 
 ## 11. QA Plan Contract
@@ -413,7 +466,7 @@ Snippets:
 
 Each task defines:
 
-- Objective and linked requirements, decisions, and tests.
+- Objective and linked requirements, decisions, tests, applicable TRD statements, and alignment findings.
 - Dependencies and parallelization status.
 - In-scope and out-of-scope work.
 - Expected affected modules and file-ownership boundary.
@@ -433,7 +486,7 @@ The main Claude Code prompt requires the executor to:
 3. Preserve unrelated local changes.
 4. Execute one approved task boundary at a time.
 5. Follow repository conventions and verification tooling.
-6. Stop and escalate when implementation evidence contradicts the plan.
+6. Stop and escalate when implementation evidence contradicts the plan, a supplied TRD, or an unresolved alignment constraint.
 7. Report changed files, tests, command results, deviations, risks, and remaining work.
 
 ### 13.3 Sub-agent prompts
@@ -456,7 +509,7 @@ An unknown technology does not block the workflow. The director derives its conv
 
 ## 15. Revision and Change-Impact Model
 
-Each revision records the skill version, selected FSD fingerprint, linked PRD fingerprint, in-scope story fingerprints, repository state, previous revision, timestamp, and readiness status.
+Each revision records the skill version, selected FSD fingerprint, linked PRD fingerprint, optional TRD fingerprint, in-scope story fingerprints, repository state, previous revision, timestamp, dossier readiness, and TRD-alignment status when applicable.
 
 On rerun, the skill compares normalized requirements and classifies changes as:
 
@@ -467,13 +520,22 @@ On rerun, the skill compares normalized requirements and classifies changes as:
 - Clarification without semantic change.
 - Source-only metadata change.
 
-It then traverses the traceability relationships to identify affected acceptance criteria, tests, contracts, decisions, and tasks. A linked PRD change invalidates only the selected FSD items that depend on the changed product context; sibling FSD dossiers are independent. The new revision explains what became stale and why. `index.md` identifies the latest revision and summarizes the delta from the previous revision.
+For TRD-backed revisions, it also classifies alignment findings as added, changed, resolved, or reopened and explains whether the technical baseline changed.
+
+It then traverses the traceability relationships to identify affected acceptance criteria, alignment findings, tests, contracts, decisions, and tasks. A linked PRD change invalidates only the selected FSD items that depend on the changed product context; sibling FSD dossiers are independent. A TRD change invalidates only the selected-FSD artifacts that depend on changed architecture statements. The new revision explains what became stale and why. `index.md` identifies the latest revision and summarizes the delta from the previous revision.
 
 Revision statuses are:
 
 - `BLOCKED`: source access or critical product issues prevent reliable planning.
 - `PROVISIONAL`: analysis is useful, but major questions or repository-evidence gaps remain.
 - `READY_FOR_EXECUTION`: all product, traceability, technical, QA, and handoff gates pass.
+
+TRD-alignment statuses are separate from dossier readiness:
+
+- `ALIGNED`: no material product or repository conflict; the TRD may drive an execution-ready technical plan.
+- `MINOR_GAPS`: small omissions or clarifications do not change the architecture direction; dossier readiness is at most `PROVISIONAL`.
+- `MISALIGNED`: at least one material conflict affects scope, behavior, interfaces, data, security, reliability, operations, or repository feasibility; no execution package is permitted.
+- `BLOCKED`: required TRD evidence is inaccessible, contradictory, or cannot be interpreted reliably; no TRD-driven plan is permitted.
 
 Only a `READY_FOR_EXECUTION` revision contains memory, tasks, and agent execution prompts.
 
@@ -485,6 +547,8 @@ A revision is ready only when:
 - One FSD is selected as the implementation unit and its linked PRD is identified.
 - Every user story has an explicit goal and acceptance coverage.
 - No contradiction or material ambiguity is hidden as an assumption.
+- When a TRD is supplied, the alignment status is `ALIGNED`; `MINOR_GAPS` permits only a provisional plan, while `MISALIGNED` or `BLOCKED` prevents an execution package.
+- Every TRD alignment finding cites product expectations, TRD evidence, and repository evidence or explicitly explains why one evidence source is not applicable.
 - Requirement-to-test coverage is complete.
 - Requirement-to-task coverage is complete.
 - API, event, and data fields are explained at implementation depth.
@@ -501,6 +565,12 @@ A revision is ready only when:
 - A PRD with multiple FSDs pauses at routing until the user selects one.
 - A PRD with no identifiable FSD cannot become execution-ready.
 - An FSD without an identifiable linked PRD becomes provisional or blocked depending on whether the missing product context affects scope, metrics, or acceptance.
+- A supplied TRD that cannot be read blocks TRD-driven planning and produces recovery instructions.
+- Diagram-only or attachment-based TRD content that cannot be extracted reliably is treated as inaccessible requirement-bearing architecture evidence.
+- Missing or ambiguous TRD details are classified as minor or material according to their effect on implementation direction and safety.
+- A TRD conflict with FSD/PRD behavior produces a cited Product Owner and System Architect question; product requirements remain authoritative.
+- A TRD conflict with repository reality produces a cited System Architect and engineering question. A documented, feasible migration path may resolve the apparent conflict.
+- A materially misaligned TRD produces `12-trd-alignment.md` but no memory, task graph, execution prompt, or agent prompts.
 - Unreadable required pages stop the run.
 - Inaccessible attachments or embedded artifacts become blockers when they may contain requirements.
 - Atlassian pagination, transient failures, and rate limits use bounded retries; exhausted retries produce a blocked report.
@@ -521,6 +591,7 @@ prd-to-implementation/
 │   ├── source-acquisition.md
 │   ├── requirement-quality.md
 │   ├── repository-analysis.md
+│   ├── trd-alignment.md
 │   ├── technical-planning.md
 │   ├── qa-planning.md
 │   ├── execution-handoff.md
@@ -554,16 +625,22 @@ Deterministic synthetic fixtures cover:
 - PRD input with no FSD producing a non-ready result.
 - Missing and contradictory requirements producing a blocked dossier.
 - A changed FSD or linked PRD preserving stable IDs and invalidating only affected artifacts.
+- An aligned TRD driving the technical plan and execution-task references.
+- A TRD with minor gaps producing a provisional plan and ordered gap-resolution work.
+- A materially misaligned TRD producing a cited alignment report without execution artifacts.
+- An inaccessible or changed TRD blocking or invalidating only affected architecture-dependent artifacts.
 - Go and Python repository examples using PostgreSQL, Redis, and RabbitMQ.
 - Inaccessible child pages and requirement-bearing attachments.
 - Invalid traceability, missing files, cyclic tasks, incomplete fields, and a false-ready state.
-- Prompt-injection text embedded in synthetic PRD and FSD content.
+- Prompt-injection text embedded in synthetic PRD, FSD, and TRD content.
 
 Mechanical validators check:
 
 - Required artifacts by readiness status.
 - Identifier syntax and uniqueness.
 - Cross-references and source coverage.
+- `TRD-###` and `ALIGN-###` definitions, references, and comparison-evidence completeness.
+- TRD-alignment status consistency with dossier readiness and execution-artifact presence.
 - Requirement-to-test and requirement-to-task coverage.
 - Task dependency validity and cycles.
 - Execution-prompt file references.
@@ -573,14 +650,16 @@ An optional integration smoke test may use a dedicated non-production Confluence
 
 ## 20. Success Criteria
 
-The design is successful when an engineer can invoke the skill in an arbitrary repository with a Confluence FSD or PRD link and receive or select one FSD-scoped dossier that:
+The design is successful when an engineer can invoke the skill in an arbitrary repository with a Confluence FSD or PRD link, optionally add a TRD Architecture link, and receive or select one FSD-scoped dossier that:
 
 - Accurately represents the selected FSD, its relevant PRD context, and every in-scope child story.
 - Keeps sibling FSDs independently implementable by different engineers and timelines.
 - Makes missing and conflicting product decisions visible before implementation.
+- Determines whether a supplied TRD supports the product requirements and repository constraints with cited, area-by-area findings.
+- Uses an aligned TRD as the implementation architecture, allows only provisional planning for minor gaps, and prevents execution handoff for material misalignment.
 - Grounds technical proposals in current repository evidence.
 - Provides actionable, risk-based QA coverage and concrete validation examples.
 - Gives Claude Code bounded, dependency-aware, verifiable implementation work.
 - Prevents execution handoff when the plan is not ready.
-- Produces a clear, source-aware revision when product requirements change.
+- Produces a clear, source-aware revision when product requirements, TRD architecture, or repository evidence changes.
 - Remains usable across companies and repositories without company-specific assumptions.
